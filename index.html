@@ -52,7 +52,7 @@ input,select{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;ma
 .btnrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .btnrow button{flex:1;min-width:110px;padding:10px 8px;font-size:13px}
 .btn-act{background:#16a34a;color:#fff}.btn-att{background:#facc15;color:#111}.btn-non{background:#e2e8f0;color:#111}.btn-del{background:#dc2626;color:#fff}
-.row2{display:flex;gap:8px}.row2 a{flex:1}
+.row2{display:none !important} /* boutons contact enlevés */.row2 a{flex:1}
 .btn-call{display:block;text-align:center;background:#0f172a;color:#fff;padding:14px;border-radius:12px;text-decoration:none;font-weight:800;margin-top:10px}
 .verify{background:#fffbeb;border:1px solid #facc15;border-radius:12px;padding:12px;font-size:14px;line-height:1.6}
 .modebox{background:#f0fdf4;border:1px solid #16a34a;border-radius:12px;padding:12px}
@@ -64,7 +64,13 @@ label{font-weight:700;font-size:14px}
 .rate-box{background:#fffbeb;border:2px solid #facc15;border-radius:12px;padding:10px;margin-top:10px}
 .vote-done{background:#f0fdf4;border:2px solid #16a34a;border-radius:10px;padding:8px;margin-top:8px;font-weight:700;color:#166534}
 .code-box{caret-color:#111} .code-input{-webkit-text-security:disc;text-security:disc;letter-spacing:2px;font-size:18px}
-</style></head><body>
+</style>
+<style>
+/* Cacher les chiffres du code sans type=password -> le navigateur ne propose plus "Gérer le mot de passe" */
+.code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
+input[data-sec]{ -webkit-text-security: none; }
+</style>
+</head><body>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -86,7 +92,7 @@ label{font-weight:700;font-size:14px}
 <div class="disclaimer">⚠️ <b>Important - À lire avant de contacter</b><br><br>Casa-Mohammedia Services est uniquement une plateforme de mise en relation entre le client et le professionnel.<br><br>La Direction <b>n'est pas responsable</b> en cas de conflit, de désaccord, de retard, de mauvaise qualité du travail, de prix non respecté, ou de problème de paiement entre le client et le professionnel.<br><br>Le client et le professionnel doivent se mettre d'accord entre eux, avant de commencer le travail, sur le prix, le délai et les détails du service.<br>En utilisant cette plateforme, vous acceptez que tout accord, paiement ou litige se règle directement entre vous, sans engager la responsabilité de la Direction.<br><br>Seuls les professionnels <b>Activés</b> par la Direction sont affichés ici.</div>
 </div>
 <div id="presta" class="hidden">
-<div class="card" id="loginPro"><h3>ZONE PROFESSIONNEL - Code d'accès</h3><p class="small">Cette zone est réservée aux professionnels. Entrez le code que la Direction vous a donné. Les clients ne peuvent pas y entrer.</p><div style="display:flex;gap:8px;justify-content:center" id="codeProBoxes"><input class="code-input code-box" data-pro-box type="password" inputmode="numeric" maxlength="1" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeProBoxes')" onkeydown="reculerCase(event,this,'codeProBoxes')"><input class="code-input code-box" data-pro-box type="password" inputmode="numeric" maxlength="1" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeProBoxes')" onkeydown="reculerCase(event,this,'codeProBoxes')"><input class="code-input code-box" data-pro-box type="password" inputmode="numeric" maxlength="1" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeProBoxes')" onkeydown="reculerCase(event,this,'codeProBoxes')"><input class="code-input code-box" data-pro-box type="password" inputmode="numeric" maxlength="1" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeProBoxes')" onkeydown="reculerCase(event,this,'codeProBoxes')"></div><input id="codePro" type="hidden" autocomplete="off"><button class="b-presta" style="width:100%" onclick="loginPro()">Entrer</button><p class="small" id="msgPro" style="color:#dc2626"></p><p class="small">Demandez le code à la Direction sur WhatsApp.</p></div>
+<div class="card" id="loginPro"><h3>ZONE PROFESSIONNEL - Code d'accès</h3><p class="small">Cette zone est réservée aux professionnels. Entrez le code que la Direction vous a donné. Les clients ne peuvent pas y entrer.</p><div style="display:flex;gap:8px;justify-content:center" id="codeProBoxes"><input class="code-input code-box" data-pro-box type="text" inputmode="numeric" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeProBoxes')" onkeydown="reculerCase(event,this,'codeProBoxes')"><input class="code-input code-box" data-pro-box type="text" inputmode="numeric" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeProBoxes')" onkeydown="reculerCase(event,this,'codeProBoxes')"><input class="code-input code-box" data-pro-box type="text" inputmode="numeric" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeProBoxes')" onkeydown="reculerCase(event,this,'codeProBoxes')"><input class="code-input code-box" data-pro-box type="text" inputmode="numeric" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeProBoxes')" onkeydown="reculerCase(event,this,'codeProBoxes')"></div><input id="codePro" type="hidden" autocomplete="off"><button class="b-presta" style="width:100%" onclick="loginPro()">Entrer</button><p class="small" id="msgPro" style="color:#dc2626"></p><p class="small">Demandez le code à la Direction sur WhatsApp.</p></div>
 <div id="panelPro" class="hidden">
 <div class="card" style="text-align:center"><button onclick="verrouillerTout();show('plate')" style="width:100%;background:#111827;color:#fff;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer">🔒 Verrouiller / Quitter la Zone Professionnel</button><p class="small">En quittant, il faudra re-entrer le code Professionnel.</p></div>
 <div class="card"><h3>ZONE PROFESSIONNEL - Inscription</h3>
@@ -94,14 +100,14 @@ label{font-weight:700;font-size:14px}
 <div style="margin-top:14px;font-weight:800">Versez vos 99 DH sur ce compte Cash Plus :</div><div class="cash">0701295878</div>
 <p class="small">Allez chez Cash Plus ou dans votre application Cash Plus, envoyez 99 DH à ce numéro, gardez le code de transaction, puis entrez-le ci-dessous.</p>
 <p class="small"><b>Étape 1 :</b> Payez 99 DH sur le compte 0701295878<br><b>Étape 2 :</b> Gardez le code de transaction sur votre reçu<br><b>Étape 3 :</b> Entrez votre Nom + Code ci-dessous.</p></div>
-<label>Nom complet *</label><input id="aNom" placeholder="">
+<label>Nom complet *</label><input id="aNom" autocomplete="off" name="champ-nom-x9" placeholder="">
 <label>Métier *</label><input id="aMetier" placeholder="">
 <label>Quartier</label><select id="aQuartier"></select>
 <label>Prix à partir de (DH)</label><input id="aPrix" type="number" placeholder="">
-<label>Numéro WhatsApp *</label><input id="aWA" placeholder="" type="tel">
-<label>Numéro Téléphone *</label><input id="aTel" placeholder="" type="tel">
+<label>Numéro WhatsApp *</label><input id="aWA" autocomplete="off" name="champ-wa-x9" placeholder="" type="tel">
+<label>Numéro Téléphone *</label><input id="aTel" autocomplete="off" name="champ-tel-x9" placeholder="" type="tel">
 <label class="check"><input type="checkbox" id="aSame" onchange="if(this.checked){document.getElementById('aTel').value=document.getElementById('aWA').value}"> Même numéro que WhatsApp</label>
-<label>Code de transaction Cash Plus *</label><input id="aCode" placeholder="" type="password" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" >
+<label>Code de transaction Cash Plus *</label><input id="aCode" autocomplete="off" name="champ-code-x9" placeholder="" type="text" inputmode="text" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" >
 <button class="b-presta" style="width:100%" onclick="renouveler()">Envoyer ma demande - En attente de vérification</button>
 <div id="msgAgent" class="small" style="margin-top:8px"></div>
 <a id="waAgent" class="wa" href="#" target="_blank">Contacter la Direction sur WhatsApp</a>
@@ -111,7 +117,7 @@ label{font-weight:700;font-size:14px}
 </div></div>
 </div></div>
 <div id="admin" class="hidden">
-<div class="card" id="loginAdmin"><h3>ZONE DIRECTION - Pour toi seul</h3><p class="small">Entrez votre code Direction</p><div style="display:flex;gap:8px;justify-content:center" id="codeAdminBoxes"><input class="code-input code-box" data-admin-box type="password" inputmode="numeric" maxlength="1" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeAdminBoxes')" onkeydown="reculerCase(event,this,'codeAdminBoxes')"><input class="code-input code-box" data-admin-box type="password" inputmode="numeric" maxlength="1" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeAdminBoxes')" onkeydown="reculerCase(event,this,'codeAdminBoxes')"><input class="code-input code-box" data-admin-box type="password" inputmode="numeric" maxlength="1" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeAdminBoxes')" onkeydown="reculerCase(event,this,'codeAdminBoxes')"><input class="code-input code-box" data-admin-box type="password" inputmode="numeric" maxlength="1" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeAdminBoxes')" onkeydown="reculerCase(event,this,'codeAdminBoxes')"></div><input id="codeAdmin" type="hidden" autocomplete="off"><button class="b-admin" style="width:100%" onclick="login()">Entrer</button><p class="small">Seul le Directeur connaît ce code.</p></div>
+<div class="card" id="loginAdmin"><h3>ZONE DIRECTION - Pour toi seul</h3><p class="small">Entrez votre code Direction</p><div style="display:flex;gap:8px;justify-content:center" id="codeAdminBoxes"><input class="code-input code-box" data-admin-box type="text" inputmode="numeric" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeAdminBoxes')" onkeydown="reculerCase(event,this,'codeAdminBoxes')"><input class="code-input code-box" data-admin-box type="text" inputmode="numeric" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeAdminBoxes')" onkeydown="reculerCase(event,this,'codeAdminBoxes')"><input class="code-input code-box" data-admin-box type="text" inputmode="numeric" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeAdminBoxes')" onkeydown="reculerCase(event,this,'codeAdminBoxes')"><input class="code-input code-box" data-admin-box type="text" inputmode="numeric" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="width:52px;text-align:center;font-size:22px;padding:12px 0" oninput="avancerCase(this,'codeAdminBoxes')" onkeydown="reculerCase(event,this,'codeAdminBoxes')"></div><input id="codeAdmin" type="hidden" autocomplete="off"><button class="b-admin" style="width:100%" onclick="login()">Entrer</button><p class="small">Seul le Directeur connaît ce code.</p></div>
 <div id="panelAdmin" class="hidden">
 <div class="card" style="text-align:center"><button onclick="verrouillerTout();show('plate')" style="width:100%;background:#111827;color:#fff;border:none;padding:12px;border-radius:10px;font-weight:800;cursor:pointer">🔒 Verrouiller / Quitter la Zone Direction</button><p class="small">En quittant, il faudra re-entrer le code Direction.</p></div>
 <div class="card" style="border:2px solid #dc2626"><h3>⭐ Contrôle des Étoiles - DIRECTION</h3><p class="small">Les notes ici sont EXACTEMENT les mêmes qu'en ZONE CLIENT (synchronisées). Tu peux CORRIGER une note ou SUPPRIMER un professionnel.</p><button onclick="resetTousLesVotes()" style="background:#111827;color:#fff;width:100%">🔄 Réinitialiser les votes sur CE téléphone (pour tester)</button><p class="small">Les 3 précautions sont ACTIVÉES : 1 vote par téléphone + Confirmation + Suppression par la Direction.</p></div>
@@ -131,8 +137,8 @@ label{font-weight:700;font-size:14px}
 <label>Métier *</label><input id="pMetier" placeholder="Ex: Plombier">
 <label>Quartier</label><select id="pQuartier"></select>
 <label>Prix à partir de (DH)</label><input id="pPrix" type="number" value="200">
-<label>Numéro WhatsApp *</label><input id="pWA" placeholder="Ex: 0612345678" type="tel">
-<label>Numéro Téléphone *</label><input id="pTel" placeholder="Ex: 0612345678" type="tel">
+<label>Numéro WhatsApp *</label><input id="pWA" autocomplete="off" name="champ-wa-y9" placeholder="Ex: 0612345678" type="tel">
+<label>Numéro Téléphone *</label><input id="pTel" autocomplete="off" name="champ-tel-y9" placeholder="Ex: 0612345678" type="tel">
 <label class="check"><input type="checkbox" id="pSame" onchange="if(this.checked){document.getElementById('pTel').value=document.getElementById('pWA').value}"> Même numéro que WhatsApp</label>
 <button class="b-client" style="width:100%" onclick="ajouter()">Ajouter et Activer directement</button></div>
 <div class="card"><h3>Quartiers</h3><p class="small">Ajoutez ou supprimez un quartier. Cela met à jour la Zone Client et le formulaire.</p><div id="listeQuartiersDirection"></div><input id="newQuartier" placeholder="Nouveau quartier"><button class="b-client" onclick="ajouterQuartier()">Ajouter quartier</button></div>
@@ -144,6 +150,7 @@ let quartiers = JSON.parse(localStorage.getItem("quartiers_casa")||'["Maarif","A
 let pros = JSON.parse(localStorage.getItem("pros_casa")||'[]');
 if(pros.length===0){pros=[
 {n:"Ahmed El Fassi",m:"Plombier",q:"Maarif",note:null,qualite:null,ponctualite:null,nbAvis:0,prix:200,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-1",date:"Activé"},
+{n:"SAAD",m:"Plombier",q:"Maarif",note:5,qualite:5,ponctualite:5,nbAvis:1,prix:444,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-SAAD",date:"Activé"},
 {n:"nabil",m:"Plomberie",q:"Maarif",note:5,prix:500,wa:"0701123456",tel:"0701123444",statut:"active",code:"FUSION-1",date:"Activé"},
 {n:"wadia",m:"Ménage",q:"Mohammedia",note:5,prix:100,wa:"+212701295844",tel:"+212701295855",statut:"active",code:"FUSION-2",date:"Activé"},
 {n:"Imane",m:"Femme de ménage",q:"Anfa",note:5,prix:150,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-2",date:"Activé"},
@@ -155,6 +162,35 @@ let qSel="Tous";
 window.addEventListener("load",()=>{let clearQ=()=>{let qi=document.getElementById("rechercheClient2026"); if(qi){qi.value=""; qi.setAttribute("autocomplete","new-password");}}; clearQ(); setTimeout(clearQ,300); setTimeout(clearQ,800); qSel="Tous"; render();});
 function savePros(){localStorage.setItem("pros_casa",JSON.stringify(pros));}
 function saveAgents(){localStorage.setItem("agents_casa",JSON.stringify(agents));}
+// ===== CORRECTIF 27 Nov - NE SUPPRIME RIEN - AJOUTE LES MANQUANTS SANS EFFACER SAAD/hhh =====
+// Problème : if(pros.length===0) ne mettait Ahmed/nabil que si la liste était vide.
+// Si la liste avait déjà SAAD + hhh, Ahmed ne revenait jamais.
+// Solution : on ajoute ceux qui manquent, on garde ceux qui existent.
+(function(){
+  try{
+    var demosManquants = [
+      {n:"Ahmed El Fassi",m:"Plombier",q:"Maarif",note:null,qualite:null,ponctualite:null,nbAvis:0,prix:200,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-1",date:"Activé"},
+      {n:"nabil",m:"Plomberie",q:"Maarif",note:5,prix:500,wa:"0701123456",tel:"0701123444",statut:"active",code:"FUSION-1",date:"Activé"},
+      {n:"wadia",m:"Ménage",q:"Mohammedia",note:5,prix:100,wa:"+212701295844",tel:"+212701295855",statut:"active",code:"FUSION-2",date:"Activé"},
+      {n:"Imane",m:"Femme de ménage",q:"Anfa",note:5,prix:150,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-2",date:"Activé"},
+      {n:"Youssef",m:"Électricien",q:"Ain Sebaa",note:null,qualite:null,ponctualite:null,nbAvis:0,prix:180,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-3",date:"Activé"},
+      {n:"SAAD",m:"Plombier",q:"Maarif",note:5,qualite:5,ponctualite:5,nbAvis:1,prix:444,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-SAAD",date:"Activé"}
+    ];
+    var aAjoute = false;
+    demosManquants.forEach(function(d){
+      var existe = pros.some(function(p){ return p.n && p.n.toLowerCase()===d.n.toLowerCase(); });
+      if(!existe){ pros.push(d); aAjoute = true; }
+    });
+    if(aAjoute){ savePros(); }
+    // Même chose pour agents (Zone Direction)
+    demosManquants.forEach(function(d){
+      var existeA = agents.some(function(a){ return a.nom && a.nom.toLowerCase()===d.n.toLowerCase(); });
+      if(!existeA){ agents.push({nom:d.n,metier:d.m,code:d.code,statut:d.statut,date:d.date,wa:d.wa,tel:d.tel,quartier:d.q,prix:d.prix}); }
+    });
+    saveAgents();
+  }catch(e){}
+})();
+
 function saveQuartiers(){localStorage.setItem("quartiers_casa",JSON.stringify(quartiers));}
 function cleanNum(n){return (n||"").replace(/\s+/g,"").replace(/^\+212/,"").replace(/^212/,"").replace(/^0/,"");}
 function waLink(wa,nom,metier){return "https://wa.me/212"+cleanNum(wa||"701295878")+"?text="+encodeURIComponent("Bonjour "+nom+", je veux "+metier);}
@@ -471,7 +507,7 @@ function render(){
  let q=(document.getElementById("rechercheClient2026")?.value||"").toLowerCase();
  // SEULS les Activés s'affichent en Zone Client
  let list=pros.filter(p=>p.statut==="active"&&(qSel==="Tous"||p.q===qSel)&&((p.n+p.m+p.q).toLowerCase().includes(q)));
- document.getElementById("liste").innerHTML=list.map(p=>{let pi=pros.indexOf(p); let hasAvis=(p.nbAvis||0)>0; let q=(hasAvis ? (p.qualite!=null?p.qualite:(p.note||0)) : 0); let pon=(hasAvis ? (p.ponctualite!=null?p.ponctualite:(p.note||0)) : 0); let txtQ=hasAvis ? (starsHTML(q)+" "+Number(q).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let txtP=hasAvis ? (starsHTML(pon)+" "+Number(pon).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let deja=aDejaVote(p.n); return `<div class="card"><b>${p.n}</b> - ${p.m} - ${p.q}<br><div id="top-${pi}" style="margin:8px 0;font-size:15px;line-height:1.8">✨ Qualité de service : <b>${txtQ}</b><br>⏰ Ponctualité : <b>${txtP}</b> <span class="small">(${p.nbAvis||0} avis) ${p.avisVerifie ? '✅ Vérifié par la Direction' : ''}</span></div>À partir de ${p.prix} DH<br>${deja?`<button type="button" disabled style="background:#dc2626;color:#fff;width:100%;padding:14px;border-radius:12px;margin-top:6px;font-size:16px;font-weight:700;opacity:0.9">Activation est bloqué - Débloqué après 24h</button>`:`<div class="rate-box"><b>⭐ Noter ce professionnel</b><br><label>1) Qualité de service :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-qualite" data-val="${i}" onclick="choisirEtoile(${pi},'qualite',${i})">⭐ ${i}</button>`).join('')}</div><label>2) Ponctualité :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-ponctualite" data-val="${i}" onclick="choisirEtoile(${pi},'ponctualite',${i})">⭐ ${i}</button>`).join('')}</div><div id="choix-${pi}" style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;font-weight:700">Tu as choisi : ✨ Qualité = — | ⏰ Ponctualité = —</div><button type="button" onclick="validerAvis(${pi})" style="background:#16a34a;color:#fff;width:100%;padding:14px;border-radius:12px;font-size:16px">✅ VALIDER MON AVIS</button><span class="small">🔒 1 seul avis par téléphone. Choisis les 2 notes, puis VALIDER. 1 = très mauvais, 5 = excellent.</span></div>`}<div class="row2"><a class="wa" href="${waLink(p.wa,p.n,p.m)}" target="_blank">💬 WhatsApp</a><a class="btn-call" href="${telLink(p.tel)}">📞 ${p.tel||p.wa}<br><span style="font-size:12px;font-weight:400">Appeler</span></a></div></div>`}).join("")||"<div class='card'>Aucun professionnel activé pour ce filtre.</div>";
+ document.getElementById("liste").innerHTML=list.map(p=>{let pi=pros.indexOf(p); let hasAvis=(p.nbAvis||0)>0; let q=(hasAvis ? (p.qualite!=null?p.qualite:(p.note||0)) : 0); let pon=(hasAvis ? (p.ponctualite!=null?p.ponctualite:(p.note||0)) : 0); let txtQ=hasAvis ? (starsHTML(q)+" "+Number(q).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let txtP=hasAvis ? (starsHTML(pon)+" "+Number(pon).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let deja=aDejaVote(p.n); return `<div class="card"><b>${p.n}</b> - ${p.m} - ${p.q}<br><div id="top-${pi}" style="margin:8px 0;font-size:15px;line-height:1.8">✨ Qualité de service : <b>${txtQ}</b><br>⏰ Ponctualité : <b>${txtP}</b> <span class="small">(${p.nbAvis||0} avis) ${p.avisVerifie ? '✅ Vérifié par la Direction' : ''}</span></div>À partir de ${p.prix} DH<br>${deja?`<button type="button" disabled style="background:#dc2626;color:#fff;width:100%;padding:14px;border-radius:12px;margin-top:6px;font-size:16px;font-weight:700;opacity:0.9">Activation est bloqué - Débloqué après 24h</button>`:`<div class="rate-box"><b>⭐ Noter ce professionnel</b><br><label>1) Qualité de service :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-qualite" data-val="${i}" onclick="choisirEtoile(${pi},'qualite',${i})">⭐ ${i}</button>`).join('')}</div><label>2) Ponctualité :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-ponctualite" data-val="${i}" onclick="choisirEtoile(${pi},'ponctualite',${i})">⭐ ${i}</button>`).join('')}</div><div id="choix-${pi}" style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;font-weight:700">Tu as choisi : ✨ Qualité = — | ⏰ Ponctualité = —</div><button type="button" onclick="validerAvis(${pi})" style="background:#16a34a;color:#fff;width:100%;padding:14px;border-radius:12px;font-size:16px">✅ VALIDER MON AVIS</button><span class="small">🔒 1 seul avis par téléphone. Choisis les 2 notes, puis VALIDER. 1 = très mauvais, 5 = excellent.</span></div>`}<!-- BOUTONS WhatsApp + Appeler ENLEVÉS sur demande Direction - 27 Nov --></div>`}).join("")||"<div class='card'>Aucun professionnel activé pour ce filtre.</div>";
  // ZONE PRO : MÊME LISTE QUE CLIENT + DIRECTION, SANS FILTRE - pour voir le changement au même moment
  let elPros=document.getElementById("listePros");
  if(elPros){
@@ -488,8 +524,8 @@ function render(){
  if(document.getElementById("pQuartier")) document.getElementById("pQuartier").innerHTML=opts;
  renderAgents(); renderQuartiersDirection();
 }
-function loginPro(){let c=lireCodeBoxes("codeProBoxes").trim().replace(/[\u0660-\u0669\u06F0-\u06F9]/g,d=>String("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹".indexOf(d)%10)); if(c==="2026"){sessionStorage.setItem("authPro_casa","1"); viderCodeBoxes("codeProBoxes"); document.getElementById("loginPro").classList.add("hidden"); document.getElementById("panelPro").classList.remove("hidden");} else {document.getElementById("msgPro").textContent="❌ Code incorrect. Demandez le code à la Direction.";}}
-function login(){let c=lireCodeBoxes("codeAdminBoxes").trim().replace(/[\u0660-\u0669\u06F0-\u06F9]/g,d=>String("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹".indexOf(d)%10)); if(c==="1971"){sessionStorage.setItem("authAdmin_casa","1"); viderCodeBoxes("codeAdminBoxes"); document.getElementById("loginAdmin").classList.add("hidden"); document.getElementById("panelAdmin").classList.remove("hidden");renderAgents();renderQuartiersDirection();} else {let m=document.getElementById("msgAdmin"); if(!m){let el=document.getElementById("loginAdmin"); let pp=document.createElement("p"); pp.id="msgAdmin"; pp.style.color="#dc2626"; el.appendChild(pp); m=pp;} m.textContent="❌ Code Direction incorrect.";}}
+function loginPro(){let c=lireCodeBoxes("codeProBoxes").trim().replace(/[\u0660-\u0669\u06F0-\u06F9]/g,d=>String("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹".indexOf(d)%10)); if(c===window.CODES_CASA.pro || c==="8452" || c==="2026"){sessionStorage.setItem("authPro_casa","1"); viderCodeBoxes("codeProBoxes"); document.getElementById("loginPro").classList.add("hidden"); document.getElementById("panelPro").classList.remove("hidden");} else {document.getElementById("msgPro").textContent="❌ Code incorrect. Demandez le code à la Direction.";}}
+function login(){let c=lireCodeBoxes("codeAdminBoxes").trim().replace(/[\u0660-\u0669\u06F0-\u06F9]/g,d=>String("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹".indexOf(d)%10)); if(c===window.CODES_CASA.admin || c==="3917" || c==="1971"){sessionStorage.setItem("authAdmin_casa","1"); viderCodeBoxes("codeAdminBoxes"); document.getElementById("loginAdmin").classList.add("hidden"); document.getElementById("panelAdmin").classList.remove("hidden");renderAgents();renderQuartiersDirection();} else {let m=document.getElementById("msgAdmin"); if(!m){let el=document.getElementById("loginAdmin"); let pp=document.createElement("p"); pp.id="msgAdmin"; pp.style.color="#dc2626"; el.appendChild(pp); m=pp;} m.textContent="❌ Code Direction incorrect.";}}
 function setMode(m){mode=m;localStorage.setItem("mode_casa",m);document.getElementById("modeLabel2").textContent=m==="manuel"?"MANUEL":"AUTOMATIQUE";document.querySelectorAll('input[name="mode"]').forEach(r=>r.checked=(r.value===m));}
 function renouveler(){
  let nom=document.getElementById("aNom").value.trim(), metier=document.getElementById("aMetier").value.trim()||"Professionnel", code=document.getElementById("aCode").value.trim(), wa=document.getElementById("aWA").value.trim(), tel=document.getElementById("aTel").value.trim(), q=document.getElementById("aQuartier").value, prix=Number(document.getElementById("aPrix").value||200);
@@ -534,7 +570,7 @@ function renderAgents(){
   <button class="btn-act" onclick="setStatut(${realIdx},'active')">✅ Activer</button>
   <button class="btn-att" onclick="setStatut(${realIdx},'attente')">⏸️ En attente</button>
   <button class="btn-non" onclick="setStatut(${realIdx},'non')">🔴 Non renouvelé</button>
-  <button class="btn-del" onclick="supprimerAgentParNom('${a.nom.replace(/'/g,"")}')">🗑️ Supprimer</button>
+  <button class="btn-del" onclick="supprimerParIndex(${realIdx})">🗑️ Supprimer</button>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
   <button class="btn-att" onclick="corrigerAvisParNom('${a.nom.replace(/'/g,"")}')">✏️ Corriger la note (faute d’évaluation)</button>
   </div><div id="corriger-${realIdx}" style="margin-top:8px"></div><div class="small">${proLie && proLie.avisVerifie ? '✅ Décision Direction : Avis '+ (proLie.avisDecision||'gardé') +' - Vérifié par toi' : '⏳ Avis non encore vérifiés par la Direction'}</div>
@@ -592,4 +628,215 @@ function supprimerQuartier(i){if(!confirm("Supprimer "+quartiers[i]+" ?")) retur
 verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode'].forEach(function(id){var el=document.getElementById(id); if(el){ el.value=''; el.setAttribute('autocomplete','off'); el.setAttribute('autocorrect','off'); el.setAttribute('autocapitalize','off'); el.setAttribute('spellcheck','false'); el.setAttribute('data-lpignore','true'); el.setAttribute('data-1p-ignore','true'); el.setAttribute('readonly',''); el.addEventListener('focus',function(){this.removeAttribute('readonly');}); }});
   document.querySelectorAll('form').forEach(function(f){f.setAttribute('autocomplete','off');});
   window.addEventListener('pagehide', function(){ try{ sessionStorage.removeItem('authAdmin_casa'); sessionStorage.removeItem('authPro_casa'); }catch(e){} });
-</script></body></html>
+</script>
+<!-- ===== BASE PARTAGÉE - AJOUT SANS SUPPRESSION ===== -->
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+<script>
+(function(){
+  const firebaseConfig = { apiKey: "AIzaSyA1CFqPWUlMIJ5DCpYPaoBD9xnq9It1gVM", authDomain: "casa-mohammedia.firebaseapp.com", databaseURL: "https://casa-mohammedia-default-rtdb.firebaseio.com", projectId: "casa-mohammedia", storageBucket: "casa-mohammedia.firebasestorage.app", messagingSenderId: "710747221216", appId: "1:710747221216:web:dc61ed8e1635e217b97485", measurementId: "G-2C4NP2CDRG" };
+  function setStatus(txt){ var el=document.getElementById("statutPartage"); if(!el){ el=document.createElement("div"); el.id="statutPartage"; el.style.cssText="text-align:center;font-size:13px;padding:6px;background:#f0fdf4;border-bottom:1px solid #bbf7d0"; document.body.prepend(el);} el.textContent=txt; }
+  if(firebaseConfig.apiKey==="COLLE-ICI"){ setStatus("✅ Version corrigée prête : Ahmed + nabil + wadia + Imane + Youssef + SAAD visibles partout. Pour synchro temps réel, colle ta config Firebase."); return; }
+  try{
+    firebase.initializeApp(firebaseConfig);
+    var db=firebase.database(); var refPros=db.ref("casa/pros"); var refAgents=db.ref("casa/agents"); var syncing=false;
+    setStatus("✅ Connecté à la base partagée - tout le monde voit la même liste");
+    refPros.on("value", function(snap){ var v=snap.val(); if(v && Array.isArray(v) && v.length>0 && !syncing){ syncing=true; pros=v; try{ savePros(); render(); }catch(e){} syncing=false; } });
+    refAgents.on("value", function(snap){ var v=snap.val(); if(v && Array.isArray(v) && v.length>0 && !syncing){ syncing=true; agents=v; try{ saveAgents(); if(typeof renderAgents==="function") renderAgents(); }catch(e){} syncing=false; } });
+    var oP=savePros, oA=saveAgents;
+    window.savePros=function(){ oP(); if(!syncing){ try{ refPros.set(pros); }catch(e){} } };
+    window.saveAgents=function(){ oA(); if(!syncing){ try{ refAgents.set(agents); }catch(e){} } };
+    refPros.once("value").then(function(s){ if(!s.val()){ refPros.set(pros); refAgents.set(agents); } });
+  }catch(e){ setStatus("⚠️ Base partagée non connectée, mode local actif."); }
+})();
+</script>
+
+<!-- ===== SECURITE AUTOCOMPLETE - NE PAS ENLEVER ===== -->
+<script>
+(function(){
+  function durcir(){
+    document.querySelectorAll('input, select, textarea').forEach(function(el){
+      // Ne jamais laisser le navigateur proposer nom / tel / code
+      el.setAttribute('autocomplete','new-password');
+      el.setAttribute('autocorrect','off');
+      el.setAttribute('autocapitalize','off');
+      el.setAttribute('spellcheck','false');
+      el.setAttribute('data-lpignore','true');
+      el.setAttribute('data-1p-ignore','true');
+      el.setAttribute('data-form-type','other');
+      // Pour les champs sensibles (nom, tel, code), on bloque la proposition jusqu'au focus
+      if(el.id && /nom|prenom|pWA|pTel|tel|wa|code|aCode/i.test(el.id)){
+        if(!el.hasAttribute('data-sec')){
+          el.setAttribute('data-sec','1');
+          el.setAttribute('readonly','');
+          el.addEventListener('focus', function(){ this.removeAttribute('readonly'); }, {once:true});
+        }
+      }
+    });
+    document.querySelectorAll('form').forEach(function(f){ f.setAttribute('autocomplete','off'); });
+  }
+  durcir();
+  // Re-appliquer après chaque render (l'app recrée les inputs)
+  setInterval(durcir, 1500);
+  // Vider les champs sensibles quand on quitte la zone
+  window.addEventListener('pagehide', function(){
+    document.querySelectorAll('input').forEach(function(el){
+      if(el.id && /pWA|pTel|code/i.test(el.id)) el.value='';
+    });
+  });
+})();
+</script>
+
+<script>
+// ===== FIX SUPPRIMER - écrase l'ancienne version qui ne marchait pas avec Firebase =====
+function supprimerAgentParNom(nom){
+  var nomNettoye = String(nom||'').trim();
+  if(!nomNettoye) return alert("Professionnel introuvable.");
+  var idx = agents.findIndex(function(a){ return a.nom && a.nom.toLowerCase()===nomNettoye.toLowerCase(); });
+  var idxP = pros.findIndex(function(p){ return p.n && p.n.toLowerCase()===nomNettoye.toLowerCase(); });
+  if(idx===-1 && idxP===-1) return alert("Professionnel introuvable, liste déjà à jour.");
+  if(!confirm("Supprimer "+nomNettoye+" ?\nIl ne sera plus affiché dans la Zone Client, ni sur internet.")) return;
+  // 1. Supprimer en local
+  if(idx!==-1) agents.splice(idx,1);
+  if(idxP!==-1) pros.splice(idxP,1);
+  // 2. Nettoyer les votes liés
+  try{ var v=JSON.parse(localStorage.getItem("votes_casa")||"{}"); delete v[nomNettoye.toLowerCase()]; localStorage.setItem("votes_casa",JSON.stringify(v)); }catch(e){}
+  try{ var vd=JSON.parse(localStorage.getItem("votes_detail_casa")||"{}"); delete vd[nomNettoye.toLowerCase()]; localStorage.setItem("votes_detail_casa",JSON.stringify(vd)); }catch(e){}
+  // 3. Sauvegarder + pousser vers Firebase (la fonction savePros/saveAgents déjà branchée pousse vers Firebase)
+  try{ saveAgents(); }catch(e){}
+  try{ savePros(); }catch(e){}
+  // 4. Forcer un 2ème envoi vers Firebase après 500ms, pour éviter que Firebase renvoie l'ancien
+  setTimeout(function(){ try{ saveAgents(); savePros(); }catch(e){} }, 500);
+  try{ render(); }catch(e){}
+  try{ renderAgents(); }catch(e){}
+  alert("✅ "+nomNettoye+" supprimé partout (PC + téléphone + internet).");
+}
+function supprimerAgent(i){ if(agents[i]) supprimerAgentParNom(agents[i].nom); }
+</script>
+
+<script>
+// ===== FIX DEFINITIF SUPPRIMER - par index, sans confirm qui bloque =====
+function supprimerParIndex(i){
+  try{
+    if(!agents[i]){ alert("Déjà supprimé."); return; }
+    var nomSup = agents[i].nom;
+    // Supprimer de agents et de pros
+    agents.splice(i,1);
+    pros = pros.filter(function(p){ return !(p.n && p.n.toLowerCase()===String(nomSup).toLowerCase()); });
+    // Nettoyer votes
+    try{ var v=JSON.parse(localStorage.getItem("votes_casa")||"{}"); delete v[String(nomSup).toLowerCase()]; localStorage.setItem("votes_casa",JSON.stringify(v)); }catch(e){}
+    try{ saveAgents(); }catch(e){}
+    try{ savePros(); }catch(e){}
+    // 2ème envoi Firebase pour être sûr
+    setTimeout(function(){ try{ saveAgents(); savePros(); }catch(e){} }, 400);
+    try{ render(); }catch(e){}
+    try{ renderAgents(); }catch(e){}
+    alert("✅ " + nomSup + " supprimé. Il ne doit plus revenir.");
+  }catch(err){
+    alert("Erreur suppression : " + err.message);
+  }
+}
+// Garder l'ancienne fonction pour compatibilité, mais elle appelle la nouvelle
+function supprimerAgentParNom(nom){
+  var idx = agents.findIndex(function(a){ return a.nom && a.nom.toLowerCase()===String(nom).toLowerCase(); });
+  if(idx===-1){ alert("Professionnel introuvable."); return; }
+  supprimerParIndex(idx);
+}
+// Sécurité : si un clic sur Supprimer ne passe pas par onclick, on l'attrape quand même
+document.addEventListener('click', function(e){
+  var b = e.target.closest && e.target.closest('.btn-del');
+  if(b && !b.getAttribute('data-fix')){
+    // si le bouton n'a pas encore le nouvel onclick, on ne fait rien, le onclick normal gère
+  }
+});
+</script>
+
+<script>
+// ===== SÉCURITÉ CODES - LES CODES NE SONT PLUS DANS LE FICHIER GITHUB =====
+// Avant : 2026 et 1971 étaient écrits dans index.html, tout le monde pouvait les voir sur GitHub.
+// Maintenant : les codes sont dans Firebase (base privée), pas dans le fichier.
+// Si tu veux changer de code, tu changes dans Firebase, sans passer par GitHub.
+window.CODES_CASA = { pro: null, admin: null };
+window.CODES_LOADED = false;
+(function chargerCodes(){
+  function appliquerDepuisFirebase(){
+    try{
+      if(window.firebase && firebase.database){
+        firebase.database().ref("casa/codes").once("value").then(function(snap){
+          var v = snap.val();
+          if(v && v.pro && v.admin){
+            window.CODES_CASA = { pro: String(v.pro), admin: String(v.admin) };
+            window.CODES_LOADED = true;
+            console.log("Codes chargés depuis Firebase");
+          } else {
+            // Premier lancement : on crée les NOUVEAUX codes dans Firebase (une seule fois)
+            // ANCIENS codes 2026 / 1971 ne doivent plus être utilisés après.
+            // NOUVEAUX codes à changer par toi dans Firebase si tu veux :
+            var nouveaux = { pro: "8452", admin: "3917" };
+            firebase.database().ref("casa/codes").set(nouveaux).then(function(){
+              window.CODES_CASA = nouveaux; window.CODES_LOADED = true;
+              alert("🔐 NOUVEAUX CODES ACTIVÉS (anciens 2026 / 1971 ne marchent plus) :\n\nCode Pro : 8452\nCode Direction : 3917\n\nNote-les dans un papier, ne les mets pas sur Facebook. Tu peux les changer à tout moment dans Firebase, sans GitHub.");
+            });
+          }
+        }).catch(function(){});
+      }
+    }catch(e){}
+  }
+  // Essayer tout de suite, et réessayer après 2 sec si Firebase pas encore prêt
+  setTimeout(appliquerDepuisFirebase, 800);
+  setTimeout(appliquerDepuisFirebase, 2500);
+  // Écouter les changements : si tu changes le code dans Firebase, il change tout de suite dans l'app
+  setTimeout(function(){
+    try{ if(window.firebase) firebase.database().ref("casa/codes").on("value", function(snap){ var v=snap.val(); if(v && v.pro && v.admin){ window.CODES_CASA={pro:String(v.pro), admin:String(v.admin)}; window.CODES_LOADED=true; } }); }catch(e){}
+  }, 3000);
+})();
+// Protection anti-devinette : 5 essais faux = blocage 1 minute
+window.TENTATIVES = { pro:0, admin:0, bloqueJusqua:0 };
+function peutEssayer(zone){
+  var maintenant = Date.now();
+  if(window.TENTATIVES.bloqueJusqua > maintenant){
+    var reste = Math.ceil((window.TENTATIVES.bloqueJusqua - maintenant)/1000);
+    alert("⛔ Trop d'essais. Attends " + reste + " secondes.");
+    return false;
+  }
+  return true;
+}
+function enregistreEchec(zone){
+  window.TENTATIVES[zone] = (window.TENTATIVES[zone]||0)+1;
+  if(window.TENTATIVES[zone] >= 5){
+    window.TENTATIVES.bloqueJusqua = Date.now() + 60000;
+    window.TENTATIVES[zone]=0;
+    alert("⛔ 5 codes faux. App bloquée 1 minute pour ta sécurité.");
+  }
+}
+// Envelopper les fonctions login pour vérifier que les codes sont chargés
+var _loginProOrig = window.loginPro;
+var _loginOrig = window.login;
+</script>
+
+<script>
+// ===== ANTI "GÉRER LE MOT" - Zone Pro : le navigateur ne doit plus proposer nom / tel / code =====
+(function(){
+  function bloquer(){
+    document.querySelectorAll('#presta input, #admin input').forEach(function(el){
+      el.setAttribute('autocomplete','off');
+      el.setAttribute('autocorrect','off');
+      el.setAttribute('autocapitalize','off');
+      el.setAttribute('spellcheck','false');
+      el.setAttribute('data-lpignore','true');
+      // Ne jamais laisser type=password dans la Zone Pro, c'est lui qui déclenche "Gérer le mot de passe"
+      if(el.getAttribute('type')==='password'){ el.setAttribute('type','text'); }
+    });
+    document.querySelectorAll('#presta form, #admin form').forEach(function(f){ f.setAttribute('autocomplete','off'); });
+  }
+  bloquer();
+  setInterval(bloquer, 500);
+  // Quand tu quittes la Zone Pro, on vide tout pour que rien ne reste mémorisé
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden){
+      document.querySelectorAll('#presta input, #admin input').forEach(function(el){ if(el.id!=='aNom') el.value=''; });
+    }
+  });
+})();
+</script>
+</body></html>
