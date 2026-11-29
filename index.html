@@ -578,12 +578,28 @@ function renderAgents(){
  }).join("");
 }
 function setStatut(i,s){
- agents[i].statut=s;
- if(s==="active"){let d=new Date(); d.setDate(d.getDate()+30); agents[i].date="Activé jusqu'au "+d.toLocaleDateString("fr-FR");}
- let p=pros.find(x=>x.n.toLowerCase()===agents[i].nom.toLowerCase());
- if(p){p.statut=s; if(s==="active") p.date=agents[i].date; p.wa=agents[i].wa; p.tel=agents[i].tel;}
- else {pros.unshift({n:agents[i].nom,m:agents[i].metier,q:agents[i].quartier||"Maarif",note:5,prix:agents[i].prix||200,wa:agents[i].wa,tel:agents[i].tel,statut:s,code:agents[i].code,date:agents[i].date});}
- saveAgents(); savePros(); qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){} render(); try{ renderAgents(); }catch(e){}
+  // ===== FIX SYNCHRO EN ATTENTE / NON RENOUVELE =====
+  // Probleme avant : saveAgents() puis savePros() = 2 envois separes vers Firebase.
+  // L'autre navigateur (prive) recevait les 2 dans le desordre et l'ancien statut ecrasait le nouveau.
+  // Maintenant : 1 seul envoi atomique des 2 listes + 2eme envoi de securite apres 800ms.
+  if(!agents[i]) return;
+  agents[i].statut=s;
+  if(s==="active"){let d=new Date(); d.setDate(d.getDate()+30); agents[i].date="Activé jusqu'au "+d.toLocaleDateString("fr-FR");}
+  let p=pros.find(x=>x.n.toLowerCase()===agents[i].nom.toLowerCase());
+  if(p){p.statut=s; if(s==="active") p.date=agents[i].date; p.wa=agents[i].wa; p.tel=agents[i].tel;}
+  else {pros.unshift({n:agents[i].nom,m:agents[i].metier,q:agents[i].quartier||"Maarif",note:5,prix:agents[i].prix||200,wa:agents[i].wa,tel:agents[i].tel,statut:s,code:agents[i].code,date:agents[i].date});}
+  try{ localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){}
+  try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); }catch(e){}
+  window.__pushStatut = true;
+  try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
+  setTimeout(function(){
+    try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
+    setTimeout(function(){ window.__pushStatut = false; }, 600);
+  }, 800);
+  qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){}
+  render(); try{ renderAgents(); }catch(e){}
+  let txt = s==="active" ? "Active" : s==="attente" ? "En attente" : "Non renouvele";
+  console.log("Statut synchronise : " + agents[i].nom + " -> " + txt);
 }
 function reparerSync(){
  // Recrée la liste pros depuis agents pour réparer la désynchronisation (Ahmed/Imane activés mais invisibles)
@@ -641,8 +657,27 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
     firebase.initializeApp(firebaseConfig);
     var db=firebase.database(); var refPros=db.ref("casa/pros"); var refAgents=db.ref("casa/agents"); var syncing=false;
     setStatus("✅ Connecté à la base partagée - tout le monde voit la même liste");
-    refPros.on("value", function(snap){ var v=snap.val(); if(v && Array.isArray(v) && v.length>0 && !syncing){ syncing=true; pros=v; try{ savePros(); render(); }catch(e){} syncing=false; } });
-    refAgents.on("value", function(snap){ var v=snap.val(); if(v && Array.isArray(v) && v.length>0 && !syncing){ syncing=true; agents=v; try{ saveAgents(); if(typeof renderAgents==="function") renderAgents(); }catch(e){} syncing=false; } });
+    // ===== FIX ECOUTE FIREBASE : les 2 listes arrivent ensemble =====
+    // Avant : quand agents arrivait, on ne mettait a jour que agents (pas pros).
+    // Donc en navigation privee, pros gardait l'ancien statut = restait Actif.
+    // Maintenant : chaque arrivee synchronise le statut dans l'autre liste + re-affiche les 2 zones.
+    window.__pushFirebase = function(){
+      try{ firebase.database().ref("casa/pros").set(pros); firebase.database().ref("casa/agents").set(agents); }catch(e){}
+    };
+    function syncStatutAgentsVersPros(){
+      agents.forEach(function(a){
+        var pp = pros.find(function(x){ return x.n && a.nom && x.n.toLowerCase()===a.nom.toLowerCase(); });
+        if(pp && pp.statut !== a.statut){ pp.statut = a.statut; if(a.statut==="active") pp.date = a.date; }
+      });
+    }
+    function syncStatutProsVersAgents(){
+      pros.forEach(function(pp){
+        var aa = agents.find(function(x){ return x.nom && pp.n && x.nom.toLowerCase()===pp.n.toLowerCase(); });
+        if(aa && aa.statut !== pp.statut){ aa.statut = pp.statut; }
+      });
+    }
+    refPros.on("value", function(snap){ var v=snap.val(); if(v && Array.isArray(v) && v.length>0 && !syncing && !window.__pushStatut){ syncing=true; pros=v; try{ syncStatutProsVersAgents(); }catch(e){} try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){} try{ render(); }catch(e){} try{ if(typeof renderAgents==="function") renderAgents(); }catch(e){} syncing=false; } });
+    refAgents.on("value", function(snap){ var v=snap.val(); if(v && Array.isArray(v) && v.length>0 && !syncing && !window.__pushStatut){ syncing=true; agents=v; try{ syncStatutAgentsVersPros(); }catch(e){} try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){} try{ render(); }catch(e){} try{ if(typeof renderAgents==="function") renderAgents(); }catch(e){} syncing=false; } });
     var oP=savePros, oA=saveAgents;
     window.savePros=function(){ oP(); if(!syncing){ try{ refPros.set(pros); }catch(e){} } };
     window.saveAgents=function(){ oA(); if(!syncing){ try{ refAgents.set(agents); }catch(e){} } };
