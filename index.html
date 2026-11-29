@@ -270,6 +270,14 @@ function noter(prosIdx, type, val){
 
 let choixAvis = {}; // { prosIdx: {qualite:0, ponctualite:0} }
 function choisirEtoile(prosIdx, type, val){
+  // VERROU : sur une note corrigée par la Direction, cliquer sur une étoile ne doit PAS changer l'affichage en haut.
+  // C'est ça qui faisait afficher 5 étoiles en haut alors que la correction était 1 étoile.
+  let _proV = pros[prosIdx];
+  if(_proV && _proV.avisVerrouille){
+    let _boxV = document.getElementById('choix-'+prosIdx);
+    if(_boxV) _boxV.innerHTML='<div style="background:#fef3c7;border:2px solid #f59e0b;padding:10px;border-radius:8px;font-weight:700">🔒 Note corrigée par la Direction : ' + Number(_proV.qualite||0).toFixed(1) + '/5 | ' + Number(_proV.ponctualite||0).toFixed(1) + '/5. Impossible de modifier - Débloqué après 24h.</div>';
+    return;
+  }
   if(!choixAvis[prosIdx]) choixAvis[prosIdx]={qualite:0, ponctualite:0};
   choixAvis[prosIdx][type]=val;
   // mise à jour visuelle : on re-render juste la zone de sélection via render() mais on garde le choix
@@ -298,6 +306,13 @@ function choisirEtoile(prosIdx, type, val){
 function validerAvis(prosIdx){
   let pro=pros[prosIdx];
   if(!pro) return;
+  // VERROU DIRECTION : si la Direction a corrigé cette note, le vote client ne doit PAS la changer.
+  // Sans ça, dès que tu passes en Zone Client et qu'un client vote, ta correction est écrasée.
+  if(pro.avisVerrouille){
+    let box0=document.getElementById('choix-'+prosIdx);
+    if(box0) box0.innerHTML='<div style="background:#fef3c7;border:2px solid #f59e0b;padding:10px;border-radius:8px;font-weight:700">🔒 Note corrigée par la Direction : ' + Number(pro.qualite||0).toFixed(1) + '/5 | ' + Number(pro.ponctualite||0).toFixed(1) + '/5. Impossible de modifier - Débloqué après 24h.</div>';
+    return;
+  }
   let c=choixAvis[prosIdx];
   let box=document.getElementById('choix-'+prosIdx);
   function msg(txt, ok){
@@ -372,6 +387,24 @@ function garderAvisParNom(nom){
   alert('✅ Avis de '+pro.n+' GARDÉS.\nIls restent affichés et sont marqués : Vérifiés par la Direction.');
 }
 let corrigerChoix = {}; // { prosIdx: {qualite:0, ponctualite:0} }
+function corrigerSimple(nom){
+  // SOLUTION DE SECOURS si le formulaire à étoiles ne s'ouvre pas.
+  // On demande juste les 2 notes avec 2 petites fenêtres, puis on valide comme la correction normale.
+  let pro = pros.find(function(x){ return x.n && x.n.toLowerCase()===String(nom).toLowerCase(); });
+  if(!pro){ alert("Pro introuvable : " + nom); return; }
+  let pi = pros.indexOf(pro);
+  let qAct = pro.qualite!=null ? Number(pro.qualite).toFixed(1) : "5.0";
+  let pAct = pro.ponctualite!=null ? Number(pro.ponctualite).toFixed(1) : "5.0";
+  let q = prompt("Corriger la note de " + pro.n + "\n\nNote ACTUELLE : Qualité " + qAct + " /5 | Ponctualité " + pAct + " /5\n\nNouvelle note QUALITÉ (1 à 5) :", String(Math.round(Number(qAct))));
+  if(q===null) return;
+  let p = prompt("Corriger la note de " + pro.n + "\n\nNouvelle note PONCTUALITÉ (1 à 5) :", String(Math.round(Number(pAct))));
+  if(p===null) return;
+  q = Number(String(q).replace(",","."));
+  p = Number(String(p).replace(",","."));
+  if(!q || q<1 || q>5 || !p || p<1 || p>5){ alert("Mets 2 nombres entre 1 et 5. Exemple : Qualité 4, Ponctualité 5"); return; }
+  corrigerChoix[pi] = {qualite: q, ponctualite: p, nom: pro.n};
+  validerCorrection(pi);
+}
 function corrigerAvisParNom(nom){
   // Ne touche PAS à Zone Client / Zone Pro : on ouvre juste la correction ici, en Zone Direction
   let pro = pros.find(x=>x.n.toLowerCase()===nom.toLowerCase());
@@ -390,7 +423,7 @@ function corrigerAvisParNom(nom){
     // Si renderAgents n'a pas encore mis l'id (ancienne carte), on cherche la carte par le nom
     let cards = document.querySelectorAll('#agents .card, #listeAgents .card');
     for(let c of cards){ if(c.textContent.includes(nom)){ let d=document.createElement('div'); d.id='corriger-'+pi; c.appendChild(d); box=d; break; } }
-    if(!box) return;
+    if(!box){ corrigerSimple(nom); return; }
   }
   let qAct = pro.qualite!=null?pro.qualite:5;
   let pAct = pro.ponctualite!=null?pro.ponctualite:5;
@@ -438,9 +471,10 @@ function validerCorrection(pi){
   pro.note=((c.qualite+c.ponctualite)/2);
   pro.avisVerifie=true; pro.avisDecision='corrigé';
   pro.corrigeLe = maintenant;
+  pro.avisVerrouille = true; // VERROU : un vote client ne doit plus écraser cette correction
   try{
     let ag=agents.find(a=>a.nom.toLowerCase()===pro.n.toLowerCase());
-    if(ag){ ag.qualite=c.qualite; ag.ponctualite=c.ponctualite; ag.nbAvis=pro.nbAvis; ag.note=pro.note; ag.avisVerifie=true; ag.avisDecision='corrigé'; ag.corrigeLe=maintenant; }
+    if(ag){ ag.qualite=c.qualite; ag.ponctualite=c.ponctualite; ag.nbAvis=pro.nbAvis; ag.note=pro.note; ag.avisVerifie=true; ag.avisDecision='corrigé'; ag.corrigeLe=maintenant; ag.avisVerrouille=true; }
   }catch(e){}
   try{
     let v={}; try{ v=JSON.parse(localStorage.getItem("votes_casa")||"{}"); }catch(e){ v={}; }
@@ -476,6 +510,20 @@ function validerCorrection(pi){
   }, 50);
   delete corrigerChoix[pi];
 }
+function deverrouillerNote(nom){
+  let pro = pros.find(function(x){ return x.n && x.n.toLowerCase()===String(nom).toLowerCase(); });
+  if(!pro) return;
+  pro.avisVerrouille = false;
+  let ag = agents.find(function(a){ return a.nom && a.nom.toLowerCase()===String(nom).toLowerCase(); });
+  if(ag) ag.avisVerrouille = false;
+  try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){}
+  window.__pushStatut = true;
+  try{ if(window.__pushFirebase){ window.__pushFirebase(); } }catch(e){}
+  setTimeout(function(){ try{ if(window.__pushFirebase){ window.__pushFirebase(); } }catch(e){} setTimeout(function(){ window.__pushStatut=false; },600); },800);
+  try{ render(); }catch(e){}
+  try{ renderAgents(); }catch(e){}
+  alert("🔓 Note déverrouillée pour " + pro.n + ". Les clients peuvent voter à nouveau.");
+}
 function reparerNotesForce(){
   // A cliquer UNE FOIS dans le navigateur où la note est CORRECTE (Google normal, 5.0/5.0).
   // On met corrigeLe = maintenant sur tous les pros, pour que cette note gagne partout, même contre l'ancienne sans date.
@@ -483,7 +531,7 @@ function reparerNotesForce(){
   pros.forEach(function(pr){ pr.corrigeLe = maintenant; });
   agents.forEach(function(ag){
     let pr = pros.find(function(x){ return x.n && ag.nom && x.n.toLowerCase()===ag.nom.toLowerCase(); });
-    if(pr){ ag.qualite=pr.qualite; ag.ponctualite=pr.ponctualite; ag.nbAvis=pr.nbAvis; ag.note=pr.note; ag.avisVerifie=pr.avisVerifie; ag.avisDecision=pr.avisDecision; ag.corrigeLe=maintenant; }
+    if(pr){ ag.qualite=pr.qualite; ag.ponctualite=pr.ponctualite; ag.nbAvis=pr.nbAvis; ag.note=pr.note; ag.avisVerifie=pr.avisVerifie; ag.avisDecision=pr.avisDecision; ag.corrigeLe=maintenant; ag.avisVerrouille=true; pr.avisVerrouille=true; }
   });
   try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){}
   window.__pushStatut = true;
@@ -508,27 +556,27 @@ function syncAvis(){
   agents.forEach(function(ag){
     let pr = pros.find(x=>x.n.toLowerCase()===ag.nom.toLowerCase());
     if(!pr){
-      pros.unshift({n:ag.nom, m:ag.metier, q:ag.quartier||"Maarif", note:ag.note||5, qualite:ag.qualite!=null?ag.qualite:5, ponctualite:ag.ponctualite!=null?ag.ponctualite:5, nbAvis:ag.nbAvis||0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:ag.statut, code:ag.code||"", date:ag.date||"", avisVerifie:ag.avisVerifie||false, avisDecision:ag.avisDecision||"", corrigeLe:ag.corrigeLe||0});
+      pros.unshift({n:ag.nom, m:ag.metier, q:ag.quartier||"Maarif", note:ag.note||5, qualite:ag.qualite!=null?ag.qualite:5, ponctualite:ag.ponctualite!=null?ag.ponctualite:5, nbAvis:ag.nbAvis||0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:ag.statut, code:ag.code||"", date:ag.date||"", avisVerifie:ag.avisVerifie||false, avisDecision:ag.avisDecision||"", corrigeLe:ag.corrigeLe||0, avisVerrouille:ag.avisVerrouille||false});
     } else {
       if(pr.statut!==ag.statut){ pr.statut=ag.statut; }
       if(ag.wa) pr.wa=ag.wa; if(ag.tel) pr.tel=ag.tel; if(ag.quartier) pr.q=ag.quartier; if(ag.prix) pr.prix=ag.prix;
-      // Direction -> Client pour les notes SEULEMENT si sa correction est plus recente (ou egale)
-      if(ag.avisDecision && (ag.qualite!=null || ag.ponctualite!=null) && (ag.corrigeLe||0) > (pr.corrigeLe||0)){
+      // Direction -> Client : si la note est verrouillée par la Direction, elle gagne toujours. Sinon si plus récente.
+      if(ag.avisDecision && (ag.qualite!=null || ag.ponctualite!=null) && (ag.avisVerrouille || (ag.corrigeLe||0) > (pr.corrigeLe||0))){
         if(ag.qualite!=null) pr.qualite=ag.qualite;
         if(ag.ponctualite!=null) pr.ponctualite=ag.ponctualite;
         if(ag.nbAvis!=null) pr.nbAvis=ag.nbAvis;
         if(ag.note!=null) pr.note=ag.note;
-        pr.avisVerifie=ag.avisVerifie; pr.avisDecision=ag.avisDecision; pr.corrigeLe=ag.corrigeLe||pr.corrigeLe||0;
+        pr.avisVerifie=ag.avisVerifie; pr.avisDecision=ag.avisDecision; pr.corrigeLe=ag.corrigeLe||pr.corrigeLe||0; if(ag.avisVerrouille) pr.avisVerrouille=true;
       }
     }
   });
   pros.forEach(function(pr){
     let ag = agents.find(a=>a.nom.toLowerCase()===pr.n.toLowerCase());
     if(!ag){
-      agents.unshift({nom:pr.n, metier:pr.m, code:pr.code||"", statut:pr.statut, date:pr.date||"", wa:pr.wa, tel:pr.tel, quartier:pr.q, prix:pr.prix, qualite:pr.qualite, ponctualite:pr.ponctualite, nbAvis:pr.nbAvis, note:pr.note, avisVerifie:pr.avisVerifie, avisDecision:pr.avisDecision, corrigeLe:pr.corrigeLe||0});
+      agents.unshift({nom:pr.n, metier:pr.m, code:pr.code||"", statut:pr.statut, date:pr.date||"", wa:pr.wa, tel:pr.tel, quartier:pr.q, prix:pr.prix, qualite:pr.qualite, ponctualite:pr.ponctualite, nbAvis:pr.nbAvis, note:pr.note, avisVerifie:pr.avisVerifie, avisDecision:pr.avisDecision, corrigeLe:pr.corrigeLe||0, avisVerrouille:pr.avisVerrouille||false});
     } else {
-      // Client -> Direction pour les notes SEULEMENT si sa correction est plus recente (ou egale)
-      if((pr.corrigeLe||0) >= (ag.corrigeLe||0)){
+      // Client -> Direction : JAMAIS si la note est verrouillée par la Direction. Sinon si plus récente.
+      if(!ag.avisVerrouille && !pr.avisVerrouille && (pr.corrigeLe||0) >= (ag.corrigeLe||0)){
         ag.qualite = pr.qualite; ag.ponctualite = pr.ponctualite; ag.nbAvis = pr.nbAvis; ag.note = pr.note; ag.avisVerifie = pr.avisVerifie; ag.avisDecision = pr.avisDecision; ag.corrigeLe = pr.corrigeLe||ag.corrigeLe||0;
       }
     }
@@ -539,7 +587,8 @@ function render(){
  syncAvis();
  // CORRECTION BUG CAPTURE : si 0 avis, la note doit être 5.0, pas 4.9 ou ancienne note
  pros.forEach(pr=>{
-   if(!pr.nbAvis || pr.nbAvis===0){ pr.qualite=null; pr.ponctualite=null; pr.note=null; }
+   // VERROU : une note corrigée par la Direction ne se remet JAMAIS à zéro en passant en Zone Client
+   if(!pr.avisVerrouille && (!pr.nbAvis || pr.nbAvis===0)){ pr.qualite=null; pr.ponctualite=null; pr.note=null; }
    // Si l'ancien pro avait note=4.9 mais pas de qualite, on corrige
    if(pr.nbAvis>0 && (pr.qualite==null || pr.ponctualite==null)){ pr.qualite=pr.note||5; pr.ponctualite=pr.note||5; }
  });
@@ -549,7 +598,7 @@ function render(){
  let q=(document.getElementById("rechercheClient2026")?.value||"").toLowerCase();
  // SEULS les Activés s'affichent en Zone Client
  let list=pros.filter(p=>p.statut==="active"&&(qSel==="Tous"||p.q===qSel)&&((p.n+p.m+p.q).toLowerCase().includes(q)));
- document.getElementById("liste").innerHTML=list.map(p=>{let pi=pros.indexOf(p); let hasAvis=(p.nbAvis||0)>0; let q=(hasAvis ? (p.qualite!=null?p.qualite:(p.note||0)) : 0); let pon=(hasAvis ? (p.ponctualite!=null?p.ponctualite:(p.note||0)) : 0); let txtQ=hasAvis ? (starsHTML(q)+" "+Number(q).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let txtP=hasAvis ? (starsHTML(pon)+" "+Number(pon).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let deja=aDejaVote(p.n); return `<div class="card"><b>${p.n}</b> - ${p.m} - ${p.q}<br><div id="top-${pi}" style="margin:8px 0;font-size:15px;line-height:1.8">✨ Qualité de service : <b>${txtQ}</b><br>⏰ Ponctualité : <b>${txtP}</b> <span class="small">(${p.nbAvis||0} avis) ${p.avisVerifie ? '✅ Vérifié par la Direction' : ''}</span></div>À partir de ${p.prix} DH<br>${deja?`<button type="button" disabled style="background:#dc2626;color:#fff;width:100%;padding:14px;border-radius:12px;margin-top:6px;font-size:16px;font-weight:700;opacity:0.9">Activation est bloqué - Débloqué après 24h</button>`:`<div class="rate-box"><b>⭐ Noter ce professionnel</b><br><label>1) Qualité de service :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-qualite" data-val="${i}" onclick="choisirEtoile(${pi},'qualite',${i})">⭐ ${i}</button>`).join('')}</div><label>2) Ponctualité :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-ponctualite" data-val="${i}" onclick="choisirEtoile(${pi},'ponctualite',${i})">⭐ ${i}</button>`).join('')}</div><div id="choix-${pi}" style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;font-weight:700">Tu as choisi : ✨ Qualité = — | ⏰ Ponctualité = —</div><button type="button" onclick="validerAvis(${pi})" style="background:#16a34a;color:#fff;width:100%;padding:14px;border-radius:12px;font-size:16px">✅ VALIDER MON AVIS</button><span class="small">🔒 1 seul avis par téléphone. Choisis les 2 notes, puis VALIDER. 1 = très mauvais, 5 = excellent.</span></div>`}<!-- BOUTONS WhatsApp + Appeler ENLEVÉS sur demande Direction - 27 Nov --></div>`}).join("")||"<div class='card'>Aucun professionnel activé pour ce filtre.</div>";
+ document.getElementById("liste").innerHTML=list.map(p=>{let pi=pros.indexOf(p); let hasAvis=(p.nbAvis||0)>0 || p.avisVerrouille; let q=(hasAvis ? (p.qualite!=null?p.qualite:(p.note||0)) : 0); let pon=(hasAvis ? (p.ponctualite!=null?p.ponctualite:(p.note||0)) : 0); let txtQ=hasAvis ? (starsHTML(q)+" "+Number(q).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let txtP=hasAvis ? (starsHTML(pon)+" "+Number(pon).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let deja=aDejaVote(p.n); let verrouille=p.avisVerrouille; return `<div class="card"><b>${p.n}</b> - ${p.m} - ${p.q}<br><div id="top-${pi}" style="margin:8px 0;font-size:15px;line-height:1.8">✨ Qualité de service : <b>${txtQ}</b><br>⏰ Ponctualité : <b>${txtP}</b> <span class="small">(${p.nbAvis||0} avis) ${p.avisVerifie ? '✅ Vérifié par la Direction' : ''}</span></div>À partir de ${p.prix} DH<br>${verrouille?`<div style="background:#fef3c7;border:2px solid #f59e0b;padding:10px;border-radius:10px;margin-top:8px;font-weight:700">🔒 Note corrigée par la Direction : ${Number(q).toFixed(1)}/5 | ${Number(pon).toFixed(1)}/5. Impossible de modifier - Débloqué après 24h.</div>`:(deja?`<button type="button" disabled style="background:#dc2626;color:#fff;width:100%;padding:14px;border-radius:12px;margin-top:6px;font-size:16px;font-weight:700;opacity:0.9">Activation est bloqué - Débloqué après 24h</button>`:`<div class="rate-box"><b>⭐ Noter ce professionnel</b><br><label>1) Qualité de service :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-qualite" data-val="${i}" onclick="choisirEtoile(${pi},'qualite',${i})">⭐ ${i}</button>`).join('')}</div><label>2) Ponctualité :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-ponctualite" data-val="${i}" onclick="choisirEtoile(${pi},'ponctualite',${i})">⭐ ${i}</button>`).join('')}</div><div id="choix-${pi}" style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;font-weight:700">Tu as choisi : ✨ Qualité = — | ⏰ Ponctualité = —</div><button type="button" onclick="validerAvis(${pi})" style="background:#16a34a;color:#fff;width:100%;padding:14px;border-radius:12px;font-size:16px">✅ VALIDER MON AVIS</button><span class="small">🔒 1 seul avis par téléphone. Choisis les 2 notes, puis VALIDER. 1 = très mauvais, 5 = excellent.</span></div>`)}<!-- BOUTONS WhatsApp + Appeler ENLEVÉS sur demande Direction - 27 Nov --></div>`}).join("")||"<div class='card'>Aucun professionnel activé pour ce filtre.</div>";
  // ZONE PRO : MÊME LISTE QUE CLIENT + DIRECTION, SANS FILTRE - pour voir le changement au même moment
  let elPros=document.getElementById("listePros");
  if(elPros){
@@ -615,6 +664,8 @@ function renderAgents(){
   <button class="btn-del" onclick="supprimerParIndex(${realIdx})">🗑️ Supprimer</button>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
   <button class="btn-att" onclick="corrigerAvisParNom('${a.nom.replace(/'/g,"")}')">✏️ Corriger la note (faute d’évaluation)</button>
+  <button class="btn-att" onclick="corrigerSimple('${a.nom.replace(/'/g,"")}')" style="background:#f59e0b;color:#fff">✏️ Corriger simple (si l'autre ne marche pas)</button>
+  <button class="btn-att" onclick="deverrouillerNote('${a.nom.replace(/'/g,"")}')" style="background:#fff;color:#111;border:1px solid #999">🔓 Déverrouiller la note (pour laisser voter à nouveau)</button>
   </div><div id="corriger-${realIdx}" style="margin-top:8px"></div><div class="small">${proLie && proLie.avisVerifie ? '✅ Décision Direction : Avis '+ (proLie.avisDecision||'gardé') +' - Vérifié par toi' : '⏳ Avis non encore vérifiés par la Direction'}</div>
   </div></div>`;
  }).join("");
@@ -709,13 +760,13 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
     function syncStatutAgentsVersPros(){
       agents.forEach(function(a){
         var pp = pros.find(function(x){ return x.n && a.nom && x.n.toLowerCase()===a.nom.toLowerCase(); });
-        if(pp && pp.statut !== a.statut){ pp.statut = a.statut; if(a.statut==="active") pp.date = a.date; } if(pp && (a.corrigeLe||0) > (pp.corrigeLe||0)){ pp.qualite=a.qualite; pp.ponctualite=a.ponctualite; pp.nbAvis=a.nbAvis; pp.note=a.note; pp.avisVerifie=a.avisVerifie; pp.avisDecision=a.avisDecision; pp.corrigeLe=a.corrigeLe; }
+        if(pp && pp.statut !== a.statut){ pp.statut = a.statut; if(a.statut==="active") pp.date = a.date; } if(pp && ((a.corrigeLe||0) > (pp.corrigeLe||0) || a.avisVerrouille)){ pp.qualite=a.qualite; pp.ponctualite=a.ponctualite; pp.nbAvis=a.nbAvis; pp.note=a.note; pp.avisVerifie=a.avisVerifie; pp.avisDecision=a.avisDecision; pp.corrigeLe=a.corrigeLe; if(a.avisVerrouille) pp.avisVerrouille=true; }
       });
     }
     function syncStatutProsVersAgents(){
       pros.forEach(function(pp){
         var aa = agents.find(function(x){ return x.nom && pp.n && x.nom.toLowerCase()===pp.n.toLowerCase(); });
-        if(aa && aa.statut !== pp.statut){ aa.statut = pp.statut; } if(aa && (pp.corrigeLe||0) > (aa.corrigeLe||0)){ aa.qualite=pp.qualite; aa.ponctualite=pp.ponctualite; aa.nbAvis=pp.nbAvis; aa.note=pp.note; aa.avisVerifie=pp.avisVerifie; aa.avisDecision=pp.avisDecision; aa.corrigeLe=pp.corrigeLe; }
+        if(aa && aa.statut !== pp.statut){ aa.statut = pp.statut; } if(aa && !aa.avisVerrouille && (pp.corrigeLe||0) > (aa.corrigeLe||0)){ aa.qualite=pp.qualite; aa.ponctualite=pp.ponctualite; aa.nbAvis=pp.nbAvis; aa.note=pp.note; aa.avisVerifie=pp.avisVerifie; aa.avisDecision=pp.avisDecision; aa.corrigeLe=pp.corrigeLe; }
       });
     }
     refPros.on("value", function(snap){ var v=snap.val(); if(v && Array.isArray(v) && v.length>0 && !syncing && !window.__pushStatut){ syncing=true; pros=v; try{ syncStatutProsVersAgents(); }catch(e){} try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){} try{ render(); }catch(e){} try{ if(typeof renderAgents==="function") renderAgents(); }catch(e){} syncing=false; } });
