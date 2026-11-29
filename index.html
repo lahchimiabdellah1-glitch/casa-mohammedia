@@ -377,9 +377,15 @@ function corrigerAvisParNom(nom){
   let pro = pros.find(x=>x.n.toLowerCase()===nom.toLowerCase());
   if(!pro) return;
   let pi = pros.indexOf(pro);
-  let box = document.getElementById('corriger-'+pi);
-  // Si la box est déjà ouverte, on la ferme
-  if(box && box.innerHTML.trim()!==''){ box.innerHTML=''; return; }
+  // FIX 2ème correction : la boîte peut être "corriger-<index agents>" (renderAgents) ou "corriger-<index pros>".
+  // On cherche les 2, sinon on prend la boîte dans la carte de ce pro.
+  let agIdx = agents.findIndex(function(a){ return a.nom && a.nom.toLowerCase()===nom.toLowerCase(); });
+  let box = document.getElementById('corriger-'+pi) || document.getElementById('corriger-'+agIdx);
+  // FIX : NE PAS faire return quand la boîte contient l'ancien message "✅ Corrigé".
+  // On l'efface et on CONTINUE pour rouvrir le formulaire. Sinon la 2ème correction semble bloquée.
+  if(box){ box.innerHTML=''; }
+  // On mémorise le pi (index pros) dans la boîte, pour que VALIDER utilise le bon pro même si l'ordre a changé
+  try{ if(box) box.setAttribute('data-pi', String(pi)); }catch(e){}
   if(!box){
     // Si renderAgents n'a pas encore mis l'id (ancienne carte), on cherche la carte par le nom
     let cards = document.querySelectorAll('#agents .card, #listeAgents .card');
@@ -388,7 +394,7 @@ function corrigerAvisParNom(nom){
   }
   let qAct = pro.qualite!=null?pro.qualite:5;
   let pAct = pro.ponctualite!=null?pro.ponctualite:5;
-  corrigerChoix[pi] = {qualite: Math.round(qAct), ponctualite: Math.round(pAct)};
+  corrigerChoix[pi] = {qualite: Math.round(qAct), ponctualite: Math.round(pAct), nom: pro.n};
   box.innerHTML = `<div style="background:#fffbeb;border:2px solid #f59e0b;padding:10px;border-radius:10px">
     <b>✏️ Corriger la note de ${pro.n}</b><br>
     <span class="small">Actuellement : ✨ Qualité ${Number(qAct).toFixed(1)}/5 | ⏰ Ponctualité ${Number(pAct).toFixed(1)}/5 (${pro.nbAvis||0} avis) - Choisis les VRAIES notes en étoiles, puis VALIDER.</span><br>
@@ -410,6 +416,14 @@ function choisirCorrigerEtoile(pi, type, val){
   });
 }
 function validerCorrection(pi){
+  // Si l'ordre des pros a changé entre l'ouverture et VALIDER, retrouver le vrai pro par son nom
+  try{
+    let nomAttendu = corrigerChoix[pi] && corrigerChoix[pi].nom;
+    if(nomAttendu && pros[pi] && pros[pi].n.toLowerCase()!==nomAttendu.toLowerCase()){
+      let vrai = pros.findIndex(function(x){ return x.n && x.n.toLowerCase()===nomAttendu.toLowerCase(); });
+      if(vrai!==-1) pi = vrai;
+    }
+  }catch(e){}
   let pro=pros[pi];
   if(!pro) return;
   let c=corrigerChoix[pi];
@@ -452,7 +466,13 @@ function validerCorrection(pi){
   try{ renderAgents(); }catch(e){}
   setTimeout(function(){
     let box=document.getElementById('corriger-'+pi);
-    if(box) box.innerHTML=`<div style="background:#dcfce7;border:2px solid #16a34a;padding:10px;border-radius:10px;font-weight:700;text-align:center">✅ Corrigé et FORCÉ ! ${pro.n} est maintenant à ✨ Qualité ${c.qualite}/5 | ⏰ Ponctualité ${c.ponctualite}/5 (${pro.nbAvis} avis). Appliqué tout de suite en Zone Client, sans attendre 24h.</div>`;
+    if(!box){
+      let agIdx2 = agents.findIndex(function(a){ return a.nom && a.nom.toLowerCase()===pro.n.toLowerCase(); });
+      box = document.getElementById('corriger-'+agIdx2);
+    }
+    if(box) box.innerHTML=`<div style="background:#dcfce7;border:2px solid #16a34a;padding:10px;border-radius:10px;font-weight:700;text-align:center">✅ Corrigé ! ${pro.n} est maintenant à ✨ Qualité ${c.qualite}/5 | ⏰ Ponctualité ${c.ponctualite}/5 (${pro.nbAvis} avis). Tu peux cliquer à nouveau sur Corriger pour une 2ème correction.</div>`;
+    // Après 3 secondes on vide la boîte, pour que le prochain clic rouvre un formulaire neuf
+    setTimeout(function(){ if(box) box.innerHTML=''; }, 3000);
   }, 50);
   delete corrigerChoix[pi];
 }
