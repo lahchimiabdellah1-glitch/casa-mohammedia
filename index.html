@@ -130,7 +130,7 @@ input[data-sec]{ -webkit-text-security: none; }
 2. Cherche le code que le pro a entré<br>
 3. Vérifie : <b>Montant = 99 DH ? Date = aujourd'hui / récente ? Nom de l'envoyeur = Nom du pro ?</b><br>
 4. Si montant ≠ 99 DH, ou date vieille, ou nom différent → c'est un code pour un autre service ou périmé / faux → clique sur <b>Refuser / Supprimer</b>.</div>
-<div class="card"><h3>Professionnels / Demandes</h3><button class="b-client" onclick="reparerSync()">🔄 Réparer / Synchroniser - Si un pro Activé ne s'affiche pas en Zone Client, clique ici</button><div class="counts" id="counts"></div><div id="listeAgents"></div></div>
+<div class="card"><h3>Professionnels / Demandes</h3><button class="b-client" onclick="reparerSync()">🔄 Réparer / Synchroniser - Si un pro Activé ne s'affiche pas en Zone Client, clique ici</button> <button onclick="reparerNotesForce()" style="background:#f59e0b;color:#fff;width:100%;padding:12px;border-radius:12px;margin-top:6px;font-weight:800">🔄 Forcer la bonne note partout (à cliquer dans Google normal)</button><div class="counts" id="counts"></div><div id="listeAgents"></div></div>
 <div class="card"><h3>➕ Ajouter un professionnel manuellement (par le Directeur)</h3>
 <p class="small"><b>Ajout Directeur : manuel, sans code Cash Plus. Le professionnel est activé directement.</b></p>
 <label>Prénom / Nom *</label><input id="pPrenom" placeholder="Ex: Karim">
@@ -418,19 +418,16 @@ function validerCorrection(pi){
     if(b) b.innerHTML='⚠️ Choisis les 2 notes en étoiles : Qualité + Ponctualité.';
     return;
   }
-  // FORCÉ IMMÉDIATEMENT, SANS 24H : la Direction est au-dessus du blocage client.
-  // PAS de prompt / confirm / alert : ils bloquent dans l'aperçu. On corrige directement.
+  let maintenant = Date.now();
   pro.qualite=c.qualite; pro.ponctualite=c.ponctualite;
   if(!pro.nbAvis) pro.nbAvis=1;
   pro.note=((c.qualite+c.ponctualite)/2);
   pro.avisVerifie=true; pro.avisDecision='corrigé';
-  // 1) On écrit la correction AUSSI en Direction (agents), pas seulement en Client (pros)
+  pro.corrigeLe = maintenant;
   try{
     let ag=agents.find(a=>a.nom.toLowerCase()===pro.n.toLowerCase());
-    if(ag){ ag.qualite=c.qualite; ag.ponctualite=c.ponctualite; ag.nbAvis=pro.nbAvis; ag.note=pro.note; ag.avisVerifie=true; ag.avisDecision='corrigé'; }
+    if(ag){ ag.qualite=c.qualite; ag.ponctualite=c.ponctualite; ag.nbAvis=pro.nbAvis; ag.note=pro.note; ag.avisVerifie=true; ag.avisDecision='corrigé'; ag.corrigeLe=maintenant; }
   }catch(e){}
-  // 2) On ANNULE le blocage 24h de CE pro uniquement : le client peut re-voter tout de suite, sans attendre 24h.
-  // Sans ça, le bouton en Zone Client restait sur "Activation est bloqué" et la correction semblait conditionnée par les 24h.
   try{
     let v={}; try{ v=JSON.parse(localStorage.getItem("votes_casa")||"{}"); }catch(e){ v={}; }
     delete v[pro.n.toLowerCase()];
@@ -439,17 +436,45 @@ function validerCorrection(pi){
     delete vd[pro.n.toLowerCase()];
     localStorage.setItem("votes_detail_casa", JSON.stringify(vd));
   }catch(e){}
-  try{ savePros(); }catch(e){}
-  try{ saveAgents(); }catch(e){}
-  try{ syncAvis(); }catch(e){}
+  // ===== FIX NOTE : envoi atomique, comme pour En attente / Non renouvele =====
+  // Avant : savePros() puis saveAgents() = 2 envois separes.
+  // En prive, agents arrivait apres pros avec l'ANCIENNE note, et syncAvis() re-ecrasait la nouvelle note.
+  // Maintenant : on bloque l'echo Firebase pendant l'envoi + 1 seul envoi des 2 listes + 2eme envoi apres 800ms.
+  // Et on NE rappelle PAS syncAvis() ici : il re-ecraserait avec l'ancienne valeur.
+  try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){}
+  window.__pushStatut = true;
+  try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
+  setTimeout(function(){
+    try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
+    setTimeout(function(){ window.__pushStatut = false; }, 600);
+  }, 800);
   try{ render(); }catch(e){}
   try{ renderAgents(); }catch(e){}
-  // Message de succès dans la carte Direction (renderAgents a tout reconstruit, on ré-injecte sans re-render)
   setTimeout(function(){
     let box=document.getElementById('corriger-'+pi);
-    if(box) box.innerHTML=`<div style="background:#dcfce7;border:2px solid #16a34a;padding:10px;border-radius:10px;font-weight:700;text-align:center">✅ Corrigé et FORCÉ ! ${pro.n} est maintenant à ✨ Qualité ${c.qualite}/5 | ⏰ Ponctualité ${c.ponctualite}/5 (${pro.nbAvis} avis). Appliqué tout de suite en Zone Client, sans attendre 24h. Le client peut re-voter tout de suite.</div>`;
+    if(box) box.innerHTML=`<div style="background:#dcfce7;border:2px solid #16a34a;padding:10px;border-radius:10px;font-weight:700;text-align:center">✅ Corrigé et FORCÉ ! ${pro.n} est maintenant à ✨ Qualité ${c.qualite}/5 | ⏰ Ponctualité ${c.ponctualite}/5 (${pro.nbAvis} avis). Appliqué tout de suite en Zone Client, sans attendre 24h.</div>`;
   }, 50);
   delete corrigerChoix[pi];
+}
+function reparerNotesForce(){
+  // A cliquer UNE FOIS dans le navigateur où la note est CORRECTE (Google normal, 5.0/5.0).
+  // On met corrigeLe = maintenant sur tous les pros, pour que cette note gagne partout, même contre l'ancienne sans date.
+  let maintenant = Date.now();
+  pros.forEach(function(pr){ pr.corrigeLe = maintenant; });
+  agents.forEach(function(ag){
+    let pr = pros.find(function(x){ return x.n && ag.nom && x.n.toLowerCase()===ag.nom.toLowerCase(); });
+    if(pr){ ag.qualite=pr.qualite; ag.ponctualite=pr.ponctualite; ag.nbAvis=pr.nbAvis; ag.note=pr.note; ag.avisVerifie=pr.avisVerifie; ag.avisDecision=pr.avisDecision; ag.corrigeLe=maintenant; }
+  });
+  try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){}
+  window.__pushStatut = true;
+  try{ if(window.__pushFirebase){ window.__pushFirebase(); } }catch(e){}
+  setTimeout(function(){
+    try{ if(window.__pushFirebase){ window.__pushFirebase(); } }catch(e){}
+    setTimeout(function(){ window.__pushStatut = false; }, 600);
+  }, 800);
+  try{ render(); }catch(e){}
+  try{ renderAgents(); }catch(e){}
+  alert("✅ Notes forcées depuis ce navigateur.\nFerme COMPLÈTEMENT le navigateur privé, rouvre-le, et vérifie : la note doit être partout la même.");
 }
 function supprimerAvisParNom(nom){ alert('Cette option a été supprimée par la Direction. Utilise Garder ou Corriger.'); }
 function resetTousLesVotes(){
@@ -458,40 +483,37 @@ function resetTousLesVotes(){
 }
 
 function syncAvis(){
-  // UNE SEULE VÉRITÉ, DANS LES 2 SENS : pros (Client) <-> agents (Direction)
-  // 1) Direction -> Client : si un pro existe en Direction mais pas en Client, on le crée en Client
+  // UNE SEULE VERITE, DANS LES 2 SENS, AVEC HORODATAGE : la correction la plus recente gagne.
+  // Avant : si agents arrivait avec l'ancienne note corrigee, il ecrasait la nouvelle note de pros.
   agents.forEach(function(ag){
     let pr = pros.find(x=>x.n.toLowerCase()===ag.nom.toLowerCase());
     if(!pr){
-      pros.unshift({n:ag.nom, m:ag.metier, q:ag.quartier||"Maarif", note:ag.note||5, qualite:ag.qualite!=null?ag.qualite:5, ponctualite:ag.ponctualite!=null?ag.ponctualite:5, nbAvis:ag.nbAvis||0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:ag.statut, code:ag.code||"", date:ag.date||"", avisVerifie:ag.avisVerifie||false, avisDecision:ag.avisDecision||""});
+      pros.unshift({n:ag.nom, m:ag.metier, q:ag.quartier||"Maarif", note:ag.note||5, qualite:ag.qualite!=null?ag.qualite:5, ponctualite:ag.ponctualite!=null?ag.ponctualite:5, nbAvis:ag.nbAvis||0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:ag.statut, code:ag.code||"", date:ag.date||"", avisVerifie:ag.avisVerifie||false, avisDecision:ag.avisDecision||"", corrigeLe:ag.corrigeLe||0});
     } else {
-      // Direction est le chef pour le statut : Activer en Direction = visible en Client tout de suite
       if(pr.statut!==ag.statut){ pr.statut=ag.statut; }
-      // Et pour les coordonnées
       if(ag.wa) pr.wa=ag.wa; if(ag.tel) pr.tel=ag.tel; if(ag.quartier) pr.q=ag.quartier; if(ag.prix) pr.prix=ag.prix;
-      // Si Direction a corrigé les notes (avisDecision), on remonte vers Client
-      if(ag.avisDecision && (ag.qualite!=null || ag.ponctualite!=null)){
+      // Direction -> Client pour les notes SEULEMENT si sa correction est plus recente (ou egale)
+      if(ag.avisDecision && (ag.qualite!=null || ag.ponctualite!=null) && (ag.corrigeLe||0) > (pr.corrigeLe||0)){
         if(ag.qualite!=null) pr.qualite=ag.qualite;
         if(ag.ponctualite!=null) pr.ponctualite=ag.ponctualite;
         if(ag.nbAvis!=null) pr.nbAvis=ag.nbAvis;
         if(ag.note!=null) pr.note=ag.note;
-        pr.avisVerifie=ag.avisVerifie; pr.avisDecision=ag.avisDecision;
+        pr.avisVerifie=ag.avisVerifie; pr.avisDecision=ag.avisDecision; pr.corrigeLe=ag.corrigeLe||pr.corrigeLe||0;
       }
     }
   });
-  // 2) Client / Zone Pro -> Direction : si un pro existe en Client mais pas en Direction, on le crée en Direction
   pros.forEach(function(pr){
     let ag = agents.find(a=>a.nom.toLowerCase()===pr.n.toLowerCase());
     if(!ag){
-      agents.unshift({nom:pr.n, metier:pr.m, code:pr.code||"", statut:pr.statut, date:pr.date||"", wa:pr.wa, tel:pr.tel, quartier:pr.q, prix:pr.prix, qualite:pr.qualite, ponctualite:pr.ponctualite, nbAvis:pr.nbAvis, note:pr.note, avisVerifie:pr.avisVerifie, avisDecision:pr.avisDecision});
+      agents.unshift({nom:pr.n, metier:pr.m, code:pr.code||"", statut:pr.statut, date:pr.date||"", wa:pr.wa, tel:pr.tel, quartier:pr.q, prix:pr.prix, qualite:pr.qualite, ponctualite:pr.ponctualite, nbAvis:pr.nbAvis, note:pr.note, avisVerifie:pr.avisVerifie, avisDecision:pr.avisDecision, corrigeLe:pr.corrigeLe||0});
     } else {
-      // Client est le chef pour les notes (votes clients) : on copie vers Direction
-      ag.qualite = pr.qualite; ag.ponctualite = pr.ponctualite; ag.nbAvis = pr.nbAvis; ag.note = pr.note; ag.avisVerifie = pr.avisVerifie; ag.avisDecision = pr.avisDecision;
-      // Sauf si Direction vient de corriger : dans ce cas on a déjà remonté ci-dessus, on ne ré-écrase pas
-      // Statut déjà synchronisé ci-dessus (Direction -> Client)
+      // Client -> Direction pour les notes SEULEMENT si sa correction est plus recente (ou egale)
+      if((pr.corrigeLe||0) >= (ag.corrigeLe||0)){
+        ag.qualite = pr.qualite; ag.ponctualite = pr.ponctualite; ag.nbAvis = pr.nbAvis; ag.note = pr.note; ag.avisVerifie = pr.avisVerifie; ag.avisDecision = pr.avisDecision; ag.corrigeLe = pr.corrigeLe||ag.corrigeLe||0;
+      }
     }
   });
-  try{ savePros(); saveAgents(); }catch(e){}
+  try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){}
 }
 function render(){
  syncAvis();
@@ -667,13 +689,13 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
     function syncStatutAgentsVersPros(){
       agents.forEach(function(a){
         var pp = pros.find(function(x){ return x.n && a.nom && x.n.toLowerCase()===a.nom.toLowerCase(); });
-        if(pp && pp.statut !== a.statut){ pp.statut = a.statut; if(a.statut==="active") pp.date = a.date; }
+        if(pp && pp.statut !== a.statut){ pp.statut = a.statut; if(a.statut==="active") pp.date = a.date; } if(pp && (a.corrigeLe||0) > (pp.corrigeLe||0)){ pp.qualite=a.qualite; pp.ponctualite=a.ponctualite; pp.nbAvis=a.nbAvis; pp.note=a.note; pp.avisVerifie=a.avisVerifie; pp.avisDecision=a.avisDecision; pp.corrigeLe=a.corrigeLe; }
       });
     }
     function syncStatutProsVersAgents(){
       pros.forEach(function(pp){
         var aa = agents.find(function(x){ return x.nom && pp.n && x.nom.toLowerCase()===pp.n.toLowerCase(); });
-        if(aa && aa.statut !== pp.statut){ aa.statut = pp.statut; }
+        if(aa && aa.statut !== pp.statut){ aa.statut = pp.statut; } if(aa && (pp.corrigeLe||0) > (aa.corrigeLe||0)){ aa.qualite=pp.qualite; aa.ponctualite=pp.ponctualite; aa.nbAvis=pp.nbAvis; aa.note=pp.note; aa.avisVerifie=pp.avisVerifie; aa.avisDecision=pp.avisDecision; aa.corrigeLe=pp.corrigeLe; }
       });
     }
     refPros.on("value", function(snap){ var v=snap.val(); if(v && Array.isArray(v) && v.length>0 && !syncing && !window.__pushStatut){ syncing=true; pros=v; try{ syncStatutProsVersAgents(); }catch(e){} try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){} try{ render(); }catch(e){} try{ if(typeof renderAgents==="function") renderAgents(); }catch(e){} syncing=false; } });
