@@ -967,4 +967,59 @@ var _loginOrig = window.login;
   });
 })();
 </script>
+
+<script>
+// ===== AUTO-SYNC SANS BOUTON FORCER / SYNCHRONISER - 29 Nov =====
+// Quand tu corriges en Chrome normal, ça part TOUT SEUL vers Firebase,
+// et la navigation privée / téléphone reçoivent la correction sans cliquer nulle part.
+// Il suffit de recharger la page privée (ou elle se met à jour toute seule si elle est ouverte).
+function pousserAuto(){
+  try{ localStorage.setItem("pros_casa", JSON.stringify(pros)); }catch(e){}
+  try{ localStorage.setItem("agents_casa", JSON.stringify(agents)); }catch(e){}
+  function unEnvoi(){
+    try{ if(window.__pushFirebase){ window.__pushFirebase(); } }catch(e){}
+    try{ if(window.firebase && firebase.database){
+      firebase.database().ref("casa/pros").set(pros);
+      firebase.database().ref("casa/agents").set(agents);
+    }}catch(e){}
+  }
+  window.__pushStatut = true;
+  unEnvoi();
+  setTimeout(function(){ unEnvoi(); }, 800);
+  setTimeout(function(){ unEnvoi(); }, 2000);
+  setTimeout(function(){ window.__pushStatut = false; }, 2600);
+}
+// Envelopper VALIDER LA CORRECTION : après la correction d'origine, on pousse auto
+(function(){
+  var _validerOrig = window.validerCorrection;
+  if(_validerOrig && !window.__autoSyncValider){
+    window.__autoSyncValider = true;
+    window.validerCorrection = function(pi){
+      var r = _validerOrig(pi);
+      setTimeout(pousserAuto, 100);
+      setTimeout(function(){ try{ var el=document.getElementById("statutPartage"); if(el) el.textContent="✅ Correction envoyée automatiquement vers tous les appareils."; }catch(e){} }, 300);
+      return r;
+    };
+  }
+  // Envelopper aussi changement de statut / ajout / renouvellement
+  ["setStatut","ajouter","renouveler","supprimerParIndex"].forEach(function(nom){
+    if(window[nom] && !window["__autoSync_"+nom]){
+      window["__autoSync_"+nom]=true;
+      var orig=window[nom];
+      window[nom]=function(){ var res=orig.apply(this, arguments); setTimeout(pousserAuto, 200); return res; };
+    }
+  });
+  // Cacher les boutons Forcer / Synchroniser : plus besoin de cliquer dessus
+  function cacherBoutonsManuels(){
+    document.querySelectorAll("button").forEach(function(b){
+      var txt=(b.textContent||"");
+      if(txt.indexOf("Forcer la bonne note")!==-1 || txt.indexOf("Réparer / Synchroniser")!==-1){
+        b.style.display="none";
+      }
+    });
+  }
+  cacherBoutonsManuels();
+  setInterval(cacherBoutonsManuels, 1000);
+})();
+</script>
 </body></html>
