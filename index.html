@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V15 • 30 NOV • APERÇU DÉTECTÉ + DIAGNOSTIC VISIBLE</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V16 • 30 NOV • CORRECTION AVIS = REMPLACER, PAS NOUVEL AVIS</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -444,7 +444,10 @@ function validerCorrection(pi){
   }
   let maintenant = Date.now();
   pro.qualite=c.qualite; pro.ponctualite=c.ponctualite;
-  if(!pro.nbAvis) pro.nbAvis=1;
+  // V16 : CORRIGER = REMPLACER, pas AJOUTER un avis. On ne touche PAS à nbAvis.
+  // Avant, nbAvis passait à 1 même sans nouveau vote, et l'autre fenêtre
+  // voyait "1 avis" + ancienne moyenne et recalculait l'ancien avis.
+  if(pro.nbAvis==null) pro.nbAvis=0;
   pro.note=((c.qualite+c.ponctualite)/2);
   pro.avisVerifie=true; pro.avisDecision='corrigé';
   pro.corrigeLe = maintenant;
@@ -472,6 +475,10 @@ function validerCorrection(pi){
   // entre les deux envois, et c'est elle qui gagnait à la fin.
   window.__corrigeLeLocal = maintenant;
   try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
+  // V16 : 1 seconde après la correction, on relit Firebase et on écrase le local.
+  // Si l'autre fenêtre a repoussé son ancienne note entre-temps, on la re-corrige
+  // en renvoyant NOTRE correction (elle a le corrigeLe le plus récent, elle gagne).
+  setTimeout(function(){ try{ if(window.__pushFirebase) window.__pushFirebase(); }catch(e){} try{ if(window.__relireFirebase) window.__relireFirebase(); }catch(e){} }, 1000);
   try{ render(); }catch(e){}
   try{ renderAgents(); }catch(e){}
   setTimeout(function(){
@@ -547,7 +554,7 @@ function syncAvis(){
   agents.forEach(function(ag){
     let pr = pros.find(x=>x.n.toLowerCase()===ag.nom.toLowerCase());
     if(!pr){
-      pros.unshift({n:ag.nom, m:ag.metier, q:ag.quartier||"Maarif", note:ag.note||5, qualite:ag.qualite!=null?ag.qualite:5, ponctualite:ag.ponctualite!=null?ag.ponctualite:5, nbAvis:ag.nbAvis||0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:ag.statut, code:ag.code||"", date:ag.date||"", avisVerifie:ag.avisVerifie||false, avisDecision:ag.avisDecision||"", corrigeLe:ag.corrigeLe||0, avisVerrouille:ag.avisVerrouille||false});
+      pros.unshift({n:ag.nom, m:ag.metier, q:ag.quartier||"Maarif", note:(ag.note!=null?ag.note:null), qualite:(ag.qualite!=null?ag.qualite:null), ponctualite:(ag.ponctualite!=null?ag.ponctualite:null), nbAvis:ag.nbAvis||0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:ag.statut, code:ag.code||"", date:ag.date||"", avisVerifie:ag.avisVerifie||false, avisDecision:ag.avisDecision||"", corrigeLe:ag.corrigeLe||0, avisVerrouille:ag.avisVerrouille||false});
     } else {
       if(pr.statut!==ag.statut){ pr.statut=ag.statut; }
       if(ag.wa) pr.wa=ag.wa; if(ag.tel) pr.tel=ag.tel; if(ag.quartier) pr.q=ag.quartier; if(ag.prix) pr.prix=ag.prix;
@@ -672,6 +679,10 @@ function setStatut(i,s){
   // entre les deux envois, et c'est elle qui gagnait à la fin.
   window.__corrigeLeLocal = maintenant;
   try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
+  // V16 : 1 seconde après la correction, on relit Firebase et on écrase le local.
+  // Si l'autre fenêtre a repoussé son ancienne note entre-temps, on la re-corrige
+  // en renvoyant NOTRE correction (elle a le corrigeLe le plus récent, elle gagne).
+  setTimeout(function(){ try{ if(window.__pushFirebase) window.__pushFirebase(); }catch(e){} try{ if(window.__relireFirebase) window.__relireFirebase(); }catch(e){} }, 1000);
   qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){}
   render(); try{ renderAgents(); }catch(e){}
   let txt = s==="active" ? "Active" : s==="attente" ? "En attente" : "Non renouvele";
@@ -859,8 +870,12 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
       agents = agents.filter(function(a){ return !estSupprime(a.nom); });
       if(window.triFixe) window.triFixe();
       // Si un pro existe dans une liste mais pas dans l'autre, on le recrée dans l'autre (sans jamais effacer)
-      pros.forEach(function(p){ if(!agents.some(function(a){return a.nom && p.n && a.nom.toLowerCase()===p.n.toLowerCase();})) agents.push({nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix}); });
-      agents.forEach(function(a){ if(!pros.some(function(p){return p.n && a.nom && p.n.toLowerCase()===a.nom.toLowerCase();})) pros.push({n:a.nom,m:a.metier,q:a.quartier,prix:a.prix,wa:a.wa,tel:a.tel,statut:a.statut,code:a.code,date:a.date,note:5,nbAvis:0}); });
+      // FIX V16 - AVIS CORRIGE : ne JAMAIS recréer un pro manquant avec note 5 / 0 avis.
+      // Avant : agents -> pros recréé à note:5, nbAvis:0, donc l'ancien avis revenait
+      // et, au prochain envoi, il écrasait la correction dans Firebase.
+      // Maintenant : on copie TOUTES les notes depuis la liste source.
+      pros.forEach(function(p){ if(!agents.some(function(a){return a.nom && p.n && a.nom.toLowerCase()===p.n.toLowerCase();})) agents.push({nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix,qualite:p.qualite,ponctualite:p.ponctualite,nbAvis:p.nbAvis,note:p.note,avisVerifie:p.avisVerifie,avisDecision:p.avisDecision,corrigeLe:p.corrigeLe||0,avisVerrouille:p.avisVerrouille||false}); });
+      agents.forEach(function(a){ if(!pros.some(function(p){return p.n && a.nom && p.n.toLowerCase()===a.nom.toLowerCase();})) pros.push({n:a.nom,m:a.metier,q:a.quartier||"Maarif",prix:a.prix,wa:a.wa,tel:a.tel,statut:a.statut,code:a.code,date:a.date,note:(a.note!=null?a.note:((a.qualite!=null&&a.ponctualite!=null)?(a.qualite+a.ponctualite)/2:null)),qualite:(a.qualite!=null?a.qualite:null),ponctualite:(a.ponctualite!=null?a.ponctualite:null),nbAvis:(a.nbAvis!=null?a.nbAvis:0),avisVerifie:a.avisVerifie||false,avisDecision:a.avisDecision||"",corrigeLe:a.corrigeLe||0,avisVerrouille:a.avisVerrouille||false}); });
       try{ render(); }catch(e){}
       try{ if(typeof renderAgents==="function") renderAgents(); }catch(e){}
     }
