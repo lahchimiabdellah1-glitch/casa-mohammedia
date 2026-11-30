@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body>
+</head><body><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V5 • 30 NOV</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -130,7 +130,7 @@ input[data-sec]{ -webkit-text-security: none; }
 2. Cherche le code que le pro a entré<br>
 3. Vérifie : <b>Montant = 99 DH ? Date = aujourd'hui / récente ? Nom de l'envoyeur = Nom du pro ?</b><br>
 4. Si montant ≠ 99 DH, ou date vieille, ou nom différent → c'est un code pour un autre service ou périmé / faux → clique sur <b>Refuser / Supprimer</b>.</div>
-<div class="card"><h3>Professionnels / Demandes</h3><button class="b-client" onclick="reparerSync()">🔄 Réparer / Synchroniser - Si un pro Activé ne s'affiche pas en Zone Client, clique ici</button> <button onclick="reparerNotesForce()" style="background:#f59e0b;color:#fff;width:100%;padding:12px;border-radius:12px;margin-top:6px;font-weight:800">🔄 Forcer la bonne note partout (à cliquer dans Google normal)</button><div class="counts" id="counts"></div><div id="listeAgents"></div></div>
+<div class="card"><h3>Professionnels / Demandes</h3> <div class="counts" id="counts"></div><div id="listeAgents"></div></div>
 <div class="card"><h3>➕ Ajouter un professionnel manuellement (par le Directeur)</h3>
 <p class="small"><b>Ajout Directeur : manuel, sans code Cash Plus. Le professionnel est activé directement.</b></p>
 <label>Prénom / Nom *</label><input id="pPrenom" placeholder="Ex: Karim">
@@ -501,6 +501,21 @@ function deverrouillerNote(nom){
   try{ renderAgents(); }catch(e){}
   alert("🔓 Note déverrouillée pour " + pro.n + ". Les clients peuvent voter à nouveau.");
 }
+function forcerResyncFirebase(){
+  // À cliquer dans la fenêtre qui affiche la MAUVAISE note (ici : 5.0 alors que la bonne est 3.0).
+  // Elle relit Firebase et écrase ce que cette fenêtre affiche, sans rien envoyer.
+  try{
+    firebase.database().ref("casa").once("value").then(function(snap){
+      var v = snap.val() || {};
+      var np = Array.isArray(v.pros) ? v.pros : [];
+      var na = Array.isArray(v.agents) ? v.agents : [];
+      pros = np; agents = na;
+      try{ render(); }catch(e){}
+      try{ renderAgents(); }catch(e){}
+      alert("✅ Rechargé depuis Firebase : " + np.length + " pros. Si la note est toujours fausse ici, c'est que Firebase contient encore la mauvaise note : corrige-la UNE FOIS dans Chrome normal, puis reclique ici.");
+    });
+  }catch(e){ alert("Erreur : " + e.message); }
+}
 function reparerNotesForce(){
   // A cliquer UNE FOIS dans le navigateur où la note est CORRECTE (Google normal, 5.0/5.0).
   // On met corrigeLe = maintenant sur tous les pros, pour que cette note gagne partout, même contre l'ancienne sans date.
@@ -562,7 +577,7 @@ function syncAvis(){
   /* synchro 30 Nov : plus de localStorage pour pros/agents */
 }
 function render(){
- syncAvis();
+ syncAvis(); if(window.triFixe) window.triFixe();
  // CORRECTION BUG CAPTURE : si 0 avis, la note doit être 5.0, pas 4.9 ou ancienne note
  pros.forEach(pr=>{
    // VERROU : une note corrigée par la Direction ne se remet JAMAIS à zéro en passant en Zone Client
@@ -619,9 +634,9 @@ function renouveler(){
  render(); try{ renderAgents(); }catch(e){}
 }
 function renderAgents(){
- syncAvis();
+ syncAvis(); if(window.triFixe) window.triFixe();
 
- let att=agents.filter(a=>a.statut==="attente"), act=agents.filter(a=>a.statut==="active"), non=agents.filter(a=>a.statut==="non");
+ let parNomA=function(a,b){ return String(a.nom||"").toLowerCase().localeCompare(String(b.nom||"").toLowerCase()); }; let att=agents.filter(a=>a.statut==="attente").sort(parNomA), act=agents.filter(a=>a.statut==="active").sort(parNomA), non=agents.filter(a=>a.statut==="non").sort(parNomA);
  document.getElementById("counts").innerHTML=`<span>🟡 En attente : ${att.length}</span><span>🟢 Activés : ${act.length}</span><span>🔴 Non renouvelés : ${non.length}</span>`;
  let ordered=[...att,...act,...non];
  if(ordered.length===0){document.getElementById("listeAgents").innerHTML="<p>Aucune demande pour le moment.</p>";return;}
@@ -736,9 +751,16 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
       try{ db.ref("casa").update({pros: pros, agents: agents}); }catch(e){}
       setTimeout(function(){ envoiEnCours=false; }, 1200);
     };
+    window.triFixe = function(){
+      var rang = function(s){ return s==="attente" ? 0 : s==="active" ? 1 : 2; };
+      var parNom = function(a,b){ return String(a||"").toLowerCase().localeCompare(String(b||"").toLowerCase()); };
+      pros.sort(function(a,b){ var r = rang(a.statut)-rang(b.statut); return r!==0 ? r : parNom(a.n,b.n); });
+      agents.sort(function(a,b){ var r = rang(a.statut)-rang(b.statut); return r!==0 ? r : parNom(a.nom,b.nom); });
+    }
     function appliquer(vPros, vAgents){
       if(Array.isArray(vPros)) pros = vPros;
       if(Array.isArray(vAgents)) agents = vAgents;
+      if(window.triFixe) window.triFixe();
       // Si un pro existe dans une liste mais pas dans l'autre, on le recrée dans l'autre (sans jamais effacer)
       pros.forEach(function(p){ if(!agents.some(function(a){return a.nom && p.n && a.nom.toLowerCase()===p.n.toLowerCase();})) agents.push({nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix}); });
       agents.forEach(function(a){ if(!pros.some(function(p){return p.n && a.nom && p.n.toLowerCase()===a.nom.toLowerCase();})) pros.push({n:a.nom,m:a.metier,q:a.quartier,prix:a.prix,wa:a.wa,tel:a.tel,statut:a.statut,code:a.code,date:a.date,note:5,nbAvis:0}); });
