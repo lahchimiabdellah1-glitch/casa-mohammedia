@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V7 • 30 NOV • AJOUT + CORRECTION</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V8 • 30 NOV • RATTRAPAGE AU FOCUS</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -213,7 +213,7 @@ function verrouillerTout(){
 function show(id){["plate","client","presta","admin"].forEach(x=>document.getElementById(x).classList.add("hidden"));document.getElementById(id).classList.remove("hidden");
   if(id==="presta" && sessionStorage.getItem("authPro_casa")!=="1"){ document.getElementById("panelPro").classList.add("hidden"); document.getElementById("loginPro").classList.remove("hidden"); }
   if(id==="admin" && sessionStorage.getItem("authAdmin_casa")!=="1"){ document.getElementById("panelAdmin").classList.add("hidden"); document.getElementById("loginAdmin").classList.remove("hidden"); }
- try{ syncAvis(); }catch(e){} if(id==="client"){let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; qSel="Tous"; render();} if(id==="admin"){ try{ renderAgents(); }catch(e){} } if(id==="presta"){ try{ render(); }catch(e){} }}
+ try{ syncAvis(); }catch(e){} if(id==="client"){ try{ window.__relireFirebase && window.__relireFirebase(); }catch(e){} let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; qSel="Tous"; render();} if(id==="admin"){ try{ window.__relireFirebase && window.__relireFirebase(); }catch(e){} try{ renderAgents(); }catch(e){} } if(id==="presta"){ try{ render(); }catch(e){} }}
 
 function starsHTML(val){let s='';for(let i=1;i<=5;i++){s+= i<=Math.round(val)?'⭐':'☆';}return s;}
 function getVotes(){ try{return JSON.parse(localStorage.getItem("votes_casa")||"{}");}catch(e){return {};} }
@@ -743,6 +743,29 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
     var db=firebase.database(); var refPros=db.ref("casa/pros"); var refAgents=db.ref("casa/agents");
     var envoiEnCours=false; // true quand C'EST NOUS qui envoyons -> on ignore l'écho de Firebase
     setStatus("⏳ Chargement de la liste partagée...");
+    // FIX V8 : relecture à la demande. Une fenêtre en arrière-plan (privée) peut rater la mise à jour
+    // en direct car Chrome bride les onglets/fenêtres en arrière-plan. Quand elle reprend le focus,
+    // elle relit Firebase une fois et rattrape le pro manquant (ex : 10 -> 11). Sans bouton.
+    window.__derniereRelecture = 0;
+    window.__relireFirebase = function(){
+      try{
+        if(!window.firebase || !firebase.database) return;
+        if(Date.now() - window.__derniereRelecture < 3000) return; // pas plus d'une relecture toutes les 3 sec
+        window.__derniereRelecture = Date.now();
+        firebase.database().ref("casa").once("value").then(function(snap){
+          var v = snap.val() || {};
+          var np = normaliserListe(v.pros); var na = normaliserListe(v.agents);
+          np = fusionnerAvecLocal(np, pros, 'n');
+          na = fusionnerAvecLocal(na, agents, 'nom');
+          fusionnerNotes(np, na);
+          appliquer(np, na);
+          window.__derniereReception = new Date().toLocaleTimeString() + " (relecture)";
+          majDebugSync();
+        });
+      }catch(e){}
+    };
+    window.addEventListener("focus", function(){ window.__relireFirebase(); });
+    document.addEventListener("visibilitychange", function(){ if(!document.hidden) window.__relireFirebase(); });
     window.__dernierEnvoi = "jamais";
     window.__derniereReception = "jamais";
     function majDebugSync(){
