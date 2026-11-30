@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V10 • 30 NOV • JAMAIS VIDE</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V12 • 30 NOV • NE VIDE PLUS LA BASE</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -674,8 +674,7 @@ function setStatut(i,s){
   let p=pros.find(x=>x.n.toLowerCase()===agents[i].nom.toLowerCase());
   if(p){p.statut=s; if(s==="active") p.date=agents[i].date; p.wa=agents[i].wa; p.tel=agents[i].tel;}
   else {pros.unshift({n:agents[i].nom,m:agents[i].metier,q:agents[i].quartier||"Maarif",note:5,prix:agents[i].prix||200,wa:agents[i].wa,tel:agents[i].tel,statut:s,code:agents[i].code,date:agents[i].date});}
-  try{ localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){}
-  try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); }catch(e){}
+  // V11 : JAMAIS de localStorage pour pros/agents, sinon chaque navigateur garde sa vieille liste.
   window.__pushStatut = true;
   try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
   setTimeout(function(){
@@ -756,8 +755,8 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
         firebase.database().ref("casa").once("value").then(function(snap){
           var v = snap.val() || {};
           var np = normaliserListe(v.pros); var na = normaliserListe(v.agents);
-          np = fusionnerAvecLocal(np, pros, 'n');
-          na = fusionnerAvecLocal(na, agents, 'nom');
+          // V11 : relecture = Firebase a raison, on ne refusionne PAS le local par-dessus,
+          // sinon la fenêtre en arrière-plan repousse son vieux pro supprimé.
           fusionnerNotes(np, na);
           appliquer(np, na);
           window.__derniereReception = new Date().toLocaleTimeString() + " (relecture)";
@@ -814,27 +813,29 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
       return Object.keys(parNom).map(function(k){ return parNom[k]; });
     }
     window.__pushFirebase = function(){
-      if(window.__modeLocal) return; // Firebase injoignable : on n'envoie rien, on affiche seulement
-      // FIX V7 gardé : garde par horodatage pour ignorer notre propre écho
-      window.__envoiJusqua = Date.now() + 3000;
+      if(window.__modeLocal) return;
+      // V12 - GARDE ANTI-EFFACEMENT : on n'écrit JAMAIS par-dessus Firebase
+      // tant que Firebase n'a pas répondu UNE FOIS (sinon on pousse pros=[] et on efface tout).
+      if(!window.__firebasePret){
+        window.__aEnvoyer = true; // on garde la demande, on l'enverra quand Firebase aura répondu
+        return;
+      }
+      // V12 : si nos 2 listes sont vides ET qu'on n'a pas explicitement confirmé
+      // un effacement, on REFUSE d'écraser Firebase. C'est ce qui a vidé tes zones en V11 :
+      // pros=[] -> update({pros:[]}) -> Firebase vidé -> les 2 zones vides partout.
+      if(pros.length===0 && agents.length===0 && !window.__effacementConfirme){
+        console.warn("V12 : refus d'écraser Firebase avec une liste vide.");
+        return;
+      }
+      // V11 : ÉCRITURE DIRECTE, SANS RELECTURE + FUSION.
+      // Avant : on relisait Firebase, on fusionnait avec le local (souvent vide ou vieux),
+      // puis on réécrivait. Deux fenêtres qui faisaient ça en même temps s'écrasaient :
+      // la dernière qui écrivait gagnait, l'autre perdait son ajout / sa suppression.
+      // Maintenant : on écrit EXACTEMENT ce qu'il y a en mémoire (pros + agents + supprimes)
+      // en UN SEUL update atomique. L'écouteur on("value") renverra la même chose aux 2 fenêtres.
       window.__dernierEnvoi = new Date().toLocaleTimeString() + " (" + pros.length + " pros)";
       try{ majDebugSync(); }catch(e){}
-      if(window.__pushEnCours){ window.__pushRedemander = true; return; }
-      window.__pushEnCours = true;
-      try{
-        db.ref("casa").once("value").then(function(snap){
-          var v = snap.val() || {};
-          // Récupérer les suppressions connues de Firebase (la plus récente gagne)
-          var supFb = v.supprimes || {};
-          Object.keys(supFb).forEach(function(k){ if((supFb[k]||0) > (window.__supprimes[k]||0)) window.__supprimes[k] = supFb[k]; });
-          var prosFusion = fusionnerListes(normaliserListe(v.pros), pros, 'n');
-          var agentsFusion = fusionnerListes(normaliserListe(v.agents), agents, 'nom');
-          pros = prosFusion; agents = agentsFusion;
-          try{ db.ref("casa").update({pros: prosFusion, agents: agentsFusion, supprimes: window.__supprimes}); }catch(e){}
-          window.__pushEnCours = false;
-          if(window.__pushRedemander){ window.__pushRedemander = false; window.__pushFirebase(); }
-        }, function(){ window.__pushEnCours = false; });
-      }catch(e){ window.__pushEnCours = false; }
+      try{ db.ref("casa").update({pros: pros, agents: agents, supprimes: window.__supprimes || {}}); }catch(e){}
     };
     window.triFixe = function(){
       var rang = function(s){ return s==="attente" ? 0 : s==="active" ? 1 : 2; };
@@ -843,8 +844,15 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
       agents.sort(function(a,b){ var r = rang(a.statut)-rang(b.statut); return r!==0 ? r : parNom(a.nom,b.nom); });
     }
     function appliquer(vPros, vAgents){
-      if(Array.isArray(vPros)) pros = vPros;
-      if(Array.isArray(vAgents)) agents = vAgents;
+      // V11 : un nom présent dans supprimes ne doit JAMAIS être recréé par appliquer().
+      // Avant, si un pro manquait dans une liste, on le recréait depuis l'autre liste :
+      // un pro supprimé dans pros mais encore dans agents revenait tout seul.
+      var estSupprime = function(nom){ try{ return !!(window.__supprimes||{})[String(nom||"").toLowerCase()]; }catch(e){ return false; } };
+      if(Array.isArray(vPros)) pros = vPros.filter(function(p){ return p && !estSupprime(p.n); });
+      if(Array.isArray(vAgents)) agents = vAgents.filter(function(a){ return a && !estSupprime(a.nom); });
+      // On nettoie aussi les listes entrantes : un supprimé ne doit rester nulle part.
+      pros = pros.filter(function(p){ return !estSupprime(p.n); });
+      agents = agents.filter(function(a){ return !estSupprime(a.nom); });
       if(window.triFixe) window.triFixe();
       // Si un pro existe dans une liste mais pas dans l'autre, on le recrée dans l'autre (sans jamais effacer)
       pros.forEach(function(p){ if(!agents.some(function(a){return a.nom && p.n && a.nom.toLowerCase()===p.n.toLowerCase();})) agents.push({nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix}); });
@@ -897,34 +905,32 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
     }
     var premierChargement = true;
     refCasa.on("value", function(snap){
-      if(Date.now() < (window.__envoiJusqua||0)) return; // c'est notre propre écho, on l'ignore
+      // V11 : on n'ignore JAMAIS une réception. L'ancien garde __envoiJusqua jetait
+      // la mise à jour de l'autre fenêtre pendant 3 secondes : d'où 11 à gauche, 10 à droite.
       var v = snap.val() || {};
       var vP = v.pros, vA = v.agents;
       if(premierChargement){
         premierChargement = false;
         if(!vP && !vA){
-          // RÉCUPÉRATION : Firebase vide -> reprendre l'ancien localStorage de CE navigateur, sinon démos
-          var recPros=[], recAgents=[];
-          try{ recPros = JSON.parse(localStorage.getItem("pros_casa")||"[]"); }catch(e){ recPros=[]; }
-          try{ recAgents = JSON.parse(localStorage.getItem("agents_casa")||"[]"); }catch(e){ recAgents=[]; }
-          if(recPros.length>0 || recAgents.length>0){
-            pros = recPros.length>0 ? recPros : recAgents.map(function(a){ return {n:a.nom,m:a.metier,q:a.quartier,prix:a.prix,wa:a.wa,tel:a.tel,statut:a.statut,code:a.code,date:a.date,note:5,nbAvis:0}; });
-            agents = recAgents.length>0 ? recAgents : pros.map(function(pp){ return {nom:pp.n,metier:pp.m,code:pp.code,statut:pp.statut,date:pp.date,wa:pp.wa,tel:pp.tel,quartier:pp.q,prix:pp.prix}; });
-          } else {
-            pros = JSON.parse(JSON.stringify(DEMOS_CASA));
-            agents = pros.map(function(p){ return {nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix}; });
-          }
+          // V12 : Firebase vide = on NE TOUCHE À RIEN dans Firebase.
+          // Avant (V11) on mettait pros=[] puis on repoussait ce vide -> Firebase vidé -> zones vides.
+          // Maintenant : on garde pros/agents vides À L'ÉCRAN, on n'écrit RIEN,
+          // et on affiche le bouton "Récupérer mes pros" pour restaurer depuis
+          // l'ancien localStorage de CE navigateur OU depuis les démos, SEULEMENT si tu cliques.
+          pros = [];
+          agents = [];
+          window.__firebaseVide = true;
           window.__firebasePret = true;
-          window.__envoiJusqua = Date.now() + 2000;
-          refCasa.update({pros: pros, agents: agents});
+          // V12 : on n'écrit PLUS pros/agents ici. Si Firebase était vide, on ne le
+          // remplit pas tout seul avec [] (ça effaçait tout en V11). La restauration
+          // se fait uniquement avec le bouton "Récupérer mes pros".
           /* l'horodatage expire tout seul */
         } else {
           window.__firebasePret = true;
           var np = normaliserListe(vP); var na = normaliserListe(vA);
-          // FIX V6 - BUG 2 : fusionner, pas écraser. Si un pro a été ajouté / corrigé ICI
-          // avant que Firebase réponde, on le garde et on le renverra (il ne doit pas disparaître).
-          np = fusionnerAvecLocal(np, pros, 'n');
-          na = fusionnerAvecLocal(na, agents, 'nom');
+          // V11 : Firebase a répondu = Firebase a raison. On n'ajoute PAS le local
+          // par-dessus, sinon un pro supprimé ailleurs revient (fusionnerAvecLocal).
+          // Un ajout fait avant la réponse est conservé via __aEnvoyer et repoussé après.
           fusionnerNotes(np, na);
           appliquer(np, na);
           majDebugSync();
@@ -954,13 +960,12 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
   setTimeout(function(){
     if(window.__firebasePret) return;
     window.__modeLocal = true; // Firebase injoignable : on affiche, on n'envoie rien (on ne pollue pas la base)
-    try{ var lp = JSON.parse(localStorage.getItem("pros_casa")||"[]"); if(lp.length>0) pros = lp; }catch(e){}
-    try{ var la = JSON.parse(localStorage.getItem("agents_casa")||"[]"); if(la.length>0) agents = la; }catch(e){}
-    if(pros.length===0){ try{ pros = JSON.parse(JSON.stringify(DEMOS_CASA)); }catch(e){ pros = []; } }
-    if(agents.length===0){ agents = pros.map(function(pp){ return {nom:pp.n,metier:pp.m,code:pp.code,statut:pp.statut,date:pp.date,wa:pp.wa,tel:pp.tel,quartier:pp.q,prix:pp.prix}; }); }
+    // V12 : si Firebase ne répond pas après 4s, on NE VIDE RIEN.
+    // V11 mettait pros=[] ici, et un clic après écrasait Firebase avec ce vide.
+    // On laisse pros/agents tels quels, on affiche juste le message, Firebase reste écouté.
     try{ render(); }catch(e){}
     try{ renderAgents(); }catch(e){}
-    setStatus("⚠️ Base partagée non joignable depuis cet aperçu - affichage local (démo). Sur casa-mohammedia.vercel.app, la vraie liste Firebase s'affichera.");
+    setStatus("⚠️ Base partagée non joignable - liste vide en attendant la connexion. Ne réinjecte rien, Firebase va renvoyer la vraie liste.");
   }, 4000);
 })();
 </script>
@@ -1154,5 +1159,75 @@ var _loginOrig = window.login;
     }
   });
 })();
+</script>
+
+<script>
+// ===== V12 - RÉCUPÉRATION MANUELLE : ne s'exécute QUE si tu cliques =====
+// Elle ne se lance JAMAIS toute seule au chargement.
+window.__firebaseVide = window.__firebaseVide || false;
+function afficherBoutonRecuperation(){
+  var el = document.getElementById("btnRecupererPros");
+  if(!el){
+    el = document.createElement("div");
+    el.id = "btnRecupererPros";
+    el.style.cssText = "background:#fef3c7;border:2px solid #f59e0b;border-radius:12px;padding:14px;margin:10px;text-align:center";
+    el.innerHTML = "<b>⚠️ Base vide détectée</b><br><span style='font-size:13px'>Tes pros ne sont pas perdus si ton ancien navigateur les a encore en mémoire.</span><br>"
+      + "<button onclick=\"restaurerDepuisAncienNavigateur()\" style=\"background:#16a34a;color:#fff;padding:12px 16px;margin-top:8px;width:100%\">♻️ Récupérer mes pros depuis cet appareil</button>"
+      + "<button onclick=\"restaurerDemos()\" style=\"background:#fff;border:1px solid #999;padding:10px 14px;margin-top:6px;width:100%\">Afficher les démos (Ahmed, SAAD, nabil, wadia...)</button>";
+    var admin = document.getElementById("admin");
+    if(admin) admin.prepend(el); else document.body.prepend(el);
+  }
+  el.style.display = "block";
+}
+// Si Firebase est vide au 1er chargement, on montre le bouton (sans rien écrire)
+setTimeout(function(){ if(window.__firebaseVide) afficherBoutonRecuperation(); }, 1500);
+// Si après 5 secondes les 2 zones sont encore vides alors que Firebase a répondu,
+// on montre aussi le bouton : ça veut dire que la V11 a vidé la base.
+setTimeout(function(){
+  try{
+    if(window.__firebasePret && pros.length===0 && agents.length===0) afficherBoutonRecuperation();
+  }catch(e){}
+}, 5000);
+function restaurerDepuisAncienNavigateur(){
+  try{
+    var lp = JSON.parse(localStorage.getItem("pros_casa")||"[]");
+    var la = JSON.parse(localStorage.getItem("agents_casa")||"[]");
+    if(lp.length===0 && la.length===0){
+      alert("Aucun ancien pro trouvé dans la mémoire de CET appareil / CET navigateur.\n\nEssaie sur l'autre navigateur (normal si tu es en privé, ou l'inverse), ou sur le PC où tu avais tes 11 pros, puis clique là-bas sur ce même bouton.");
+      return;
+    }
+    if(!confirm("Restaurer " + Math.max(lp.length, la.length) + " pros depuis cet appareil vers Firebase ?\nCela va remplacer la base vide actuelle.")) return;
+    if(lp.length>0) pros = lp;
+    if(la.length>0) agents = la;
+    // On reconstruit la liste manquante depuis l'autre, sans créer de doublons
+    pros.forEach(function(p){ if(!agents.some(function(a){return a.nom && p.n && a.nom.toLowerCase()===p.n.toLowerCase();})) agents.push({nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix}); });
+    agents.forEach(function(a){ if(!pros.some(function(p){return p.n && a.nom && p.n.toLowerCase()===a.nom.toLowerCase();})) pros.push({n:a.nom,m:a.metier,q:a.quartier,prix:a.prix,wa:a.wa,tel:a.tel,statut:a.statut,code:a.code,date:a.date,note:5,nbAvis:0}); });
+    window.__firebaseVide = false;
+    try{ savePros(); saveAgents(); }catch(e){}
+    try{ render(); renderAgents(); }catch(e){}
+    alert("✅ Pros restaurés : " + pros.length + " pros. Vérifie en navigation privée aussi.");
+  }catch(e){ alert("Erreur restauration : " + e.message); }
+}
+function restaurerDemos(){
+  if(!confirm("Afficher les démos (Ahmed El Fassi, SAAD, nabil, wadia, Imane, Youssef) et les envoyer vers Firebase ?")) return;
+  try{
+    pros = JSON.parse(JSON.stringify(DEMOS_CASA));
+    agents = pros.map(function(p){ return {nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix}; });
+    window.__firebaseVide = false;
+    try{ savePros(); saveAgents(); }catch(e){}
+    try{ render(); renderAgents(); }catch(e){}
+    alert("✅ Démos restaurées : " + pros.length + " pros.");
+  }catch(e){ alert("Erreur : " + e.message); }
+}
+// Bouton d'effacement volontaire (jamais automatique) : utile si tu veux vraiment tout vider
+function viderBaseVolontairement(){
+  if(!confirm("⚠️ VRAIMENT tout effacer ? Cette action vide Firebase. Ne clique que si tu es sûr.")) return;
+  if(!confirm("Deuxième confirmation : effacer TOUS les pros ?")) return;
+  window.__effacementConfirme = true;
+  pros = []; agents = [];
+  try{ savePros(); saveAgents(); }catch(e){}
+  window.__effacementConfirme = false;
+  try{ render(); renderAgents(); }catch(e){}
+}
 </script>
 </body></html>
