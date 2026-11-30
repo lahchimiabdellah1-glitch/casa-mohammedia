@@ -506,7 +506,9 @@ function validerCorrection(pi){
   }
   _ecrireCorrectionDirecte().then(function(){
     window.__correctionEnCours = false;
-    try{ if(window.__pushFirebase) window.__pushFirebase(); }catch(e){}
+    // V20 : on NE relance PAS __pushFirebase() ici. Cet envoi differe de toute
+    // la liste arrivait apres un clic sur Activer / En attente / Non renouvele
+    // et reecrivait l'ancien statut. La correction est deja ecrite directement.
     var _boxOk = document.getElementById('corriger-'+pi) || document.getElementById('corriger-'+agents.findIndex(function(a){return a.nom && a.nom.toLowerCase()===_nomCorrige.toLowerCase();}));
     if(_boxOk) _boxOk.innerHTML = '<div style="background:#dcfce7;border:2px solid #16a34a;padding:10px;border-radius:10px;font-weight:700;text-align:center">✅ Corrigé et ENREGISTRÉ dans Firebase ! '+_nomCorrige+' : Qualité '+_qCorrige+'/5 | Ponctualité '+_pCorrige+'/5. Tu peux quitter, la correction restera.</div>';
   }).catch(function(err){
@@ -527,7 +529,7 @@ function validerCorrection(pi){
   }, 50);
   delete corrigerChoix[pi];
 }
-  window.addEventListener("beforeunload", function(e){ if(window.__correctionEnCours){ e.preventDefault(); e.returnValue = "Correction en cours d'enregistrement dans Firebase, attends 2 secondes..."; return e.returnValue; } });
+  window.addEventListener("beforeunload", function(e){ if(window.__correctionEnCours || window.__statutEnCours){ e.preventDefault(); e.returnValue = "Enregistrement en cours dans Firebase, attends 2 secondes..."; return e.returnValue; } });
 function deverrouillerNote(nom){
   let pro = pros.find(function(x){ return x.n && x.n.toLowerCase()===String(nom).toLowerCase(); });
   if(!pro) return;
@@ -698,36 +700,62 @@ function renderAgents(){
  }).join("");
 }
 function setStatut(i,s){
-  // V18 - REECRITURE COMPLETE : l'ancienne version plantait ici.
-  // Elle utilisait "maintenant", "pro" et "c" qui n'existent PAS dans cette fonction
-  // -> ReferenceError -> le clic mourait AVANT l'envoi Firebase et AVANT render().
-  // D'où : boutons Activé / En attente / Non renouvelé qui ne faisaient rien.
+  // V20 - FIX BOUTONS STATUT QUI NE REPONDENT PAS :
+  // Avant : setStatut() appelait __pushFirebase() = lire TOUTE la liste,
+  // fusionner, reecrire TOUTE la liste. Si un envoi plus ancien (ex : celui
+  // lance apres la correction d'avis) finissait APRES ce clic, il reecrivait
+  // l'ANCIEN statut par-dessus le nouveau. Resultat : le bouton semblait
+  // ne rien faire, le statut revenait a l'ancien au refresh.
+  // Maintenant : comme pour la correction d'avis, on ecrit DIRECTEMENT
+  // ce seul pro (pros/index + agents/index) et on ATTEND la confirmation
+  // de Firebase avant d'afficher "Statut enregistre".
   if(!agents[i]) return;
   var maintenantStatut = Date.now();
   var ag = agents[i];
+  var nomStatut = ag.nom;
   ag.statut = s;
   ag.statutLe = maintenantStatut;
   if(s==="active"){ let d=new Date(); d.setDate(d.getDate()+30); ag.date="Activé jusqu'au "+d.toLocaleDateString("fr-FR"); }
-  let pr = pros.find(function(x){ return x && x.n && x.n.toLowerCase()===ag.nom.toLowerCase(); });
+  let pr = pros.find(function(x){ return x && x.n && x.n.toLowerCase()===nomStatut.toLowerCase(); });
   if(pr){
     pr.statut = s;
     pr.statutLe = maintenantStatut;
     if(s==="active") pr.date = ag.date;
     pr.wa = ag.wa; pr.tel = ag.tel;
-    // V18 : on ne touche JAMAIS aux notes ici. Un changement de statut
-    // ne doit pas réécrire qualite / ponctualite / nbAvis.
+    // On ne touche JAMAIS aux notes ici.
   } else {
-    // V18 : un pro recréé ne doit JAMAIS repartir à note 5 / 0 avis.
-    pros.unshift({n:ag.nom, m:ag.metier, q:ag.quartier||"Maarif", note:null, qualite:null, ponctualite:null, nbAvis:0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:s, statutLe:maintenantStatut, code:ag.code, date:ag.date, corrigeLe:ag.corrigeLe||0, avisVerrouille:ag.avisVerrouille||false});
+    pros.unshift({n:nomStatut, m:ag.metier, q:ag.quartier||"Maarif", note:null, qualite:null, ponctualite:null, nbAvis:0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:s, statutLe:maintenantStatut, code:ag.code, date:ag.date, corrigeLe:ag.corrigeLe||0, avisVerrouille:ag.avisVerrouille||false});
   }
-  // 1 seul envoi fusionné (V17 : LIRE -> FUSIONNER -> ECRIRE). Le statut avec
-  // le statutLe le plus récent gagne, même si une vieille fenêtre envoie après.
-  try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
   qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){}
   try{ render(); }catch(e){}
   try{ renderAgents(); }catch(e){}
   let txt = s==="active" ? "Activé" : s==="attente" ? "En attente" : "Non renouvelé";
-  alert("✅ " + ag.nom + " -> " + txt + ". Statut envoyé. Si l'autre fenêtre ne change pas, ferme-la et rouvre-la.");
+  window.__statutEnCours = true;
+  try{
+    if(!window.firebase || !firebase.database) throw new Error("Firebase non connecte");
+    firebase.database().ref("casa").once("value").then(function(snap){
+      var v = snap.val() || {};
+      var norm = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
+      var fbPros = norm(v.pros), fbAgents = norm(v.agents);
+      var iP = fbPros.findIndex(function(x){ return x && x.n && x.n.toLowerCase()===nomStatut.toLowerCase(); });
+      var iA = fbAgents.findIndex(function(x){ return x && x.nom && x.nom.toLowerCase()===nomStatut.toLowerCase(); });
+      if(iP===-1 && iA===-1) throw new Error("Pro introuvable dans Firebase");
+      var patch = {statut:s, statutLe:maintenantStatut, date:ag.date||""};
+      var promesses = [];
+      if(iP!==-1) promesses.push(firebase.database().ref("casa/pros/"+iP).update(patch));
+      if(iA!==-1) promesses.push(firebase.database().ref("casa/agents/"+iA).update(patch));
+      return Promise.all(promesses);
+    }).then(function(){
+      window.__statutEnCours = false;
+      alert("✅ " + nomStatut + " -> " + txt + ". Statut ENREGISTRÉ dans Firebase.");
+    }).catch(function(err){
+      window.__statutEnCours = false;
+      alert("⚠️ Firebase n'a PAS confirmé le statut ("+(err&&err.message||err)+").\nNe quitte pas : reclique sur le bouton " + txt + ".");
+    });
+  }catch(e){
+    window.__statutEnCours = false;
+    alert("⚠️ Erreur : " + e.message);
+  }
 }
 function reparerSync(){
  // Recrée la liste pros depuis agents pour réparer la désynchronisation (Ahmed/Imane activés mais invisibles)
