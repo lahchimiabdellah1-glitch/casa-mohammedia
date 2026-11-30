@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V12 • 30 NOV • NE VIDE PLUS LA BASE</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V15 • 30 NOV • APERÇU DÉTECTÉ + DIAGNOSTIC VISIBLE</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -467,12 +467,11 @@ function validerCorrection(pi){
   // Maintenant : on bloque l'echo Firebase pendant l'envoi + 1 seul envoi des 2 listes + 2eme envoi apres 800ms.
   // Et on NE rappelle PAS syncAvis() ici : il re-ecraserait avec l'ancienne valeur.
   /* synchro 30 Nov : plus de localStorage pour pros/agents */
-  window.__pushStatut = true;
+  // V13 : UN SEUL envoi. Le 2ème envoi après 800ms laissait le temps à la fenêtre
+  // privée (qui avait encore l'ancienne note en mémoire) de repousser son ancienne note
+  // entre les deux envois, et c'est elle qui gagnait à la fin.
+  window.__corrigeLeLocal = maintenant;
   try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
-  setTimeout(function(){
-    try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
-    setTimeout(function(){ window.__pushStatut = false; }, 600);
-  }, 800);
   try{ render(); }catch(e){}
   try{ renderAgents(); }catch(e){}
   setTimeout(function(){
@@ -554,13 +553,9 @@ function syncAvis(){
       if(ag.wa) pr.wa=ag.wa; if(ag.tel) pr.tel=ag.tel; if(ag.quartier) pr.q=ag.quartier; if(ag.prix) pr.prix=ag.prix;
       // FIX 30 NOV - ADNAN 3.0 vs 1.0 : avant, une note verrouillée ANCIENNE écrasait une correction NOUVELLE.
       // Maintenant : seule la correction la PLUS RÉCENTE gagne, verrouillée ou pas.
-      if(ag.avisDecision && (ag.qualite!=null || ag.ponctualite!=null) && (ag.corrigeLe||0) > (pr.corrigeLe||0)){
-        if(ag.qualite!=null) pr.qualite=ag.qualite;
-        if(ag.ponctualite!=null) pr.ponctualite=ag.ponctualite;
-        if(ag.nbAvis!=null) pr.nbAvis=ag.nbAvis;
-        if(ag.note!=null) pr.note=ag.note;
-        pr.avisVerifie=ag.avisVerifie; pr.avisDecision=ag.avisDecision; pr.corrigeLe=ag.corrigeLe||pr.corrigeLe||0; if(ag.avisVerrouille) pr.avisVerrouille=true;
-      }
+      // V13 : pros = MAÎTRE des notes. On ne copie JAMAIS agents -> pros.
+      // C'était ça qui annulait ta correction : la fenêtre privée avait encore
+      // l'ancienne note dans agents, et syncAvis() la recopiait par-dessus la nouvelle note de pros.
     }
   });
   pros.forEach(function(pr){
@@ -568,10 +563,8 @@ function syncAvis(){
     if(!ag){
       agents.unshift({nom:pr.n, metier:pr.m, code:pr.code||"", statut:pr.statut, date:pr.date||"", wa:pr.wa, tel:pr.tel, quartier:pr.q, prix:pr.prix, qualite:pr.qualite, ponctualite:pr.ponctualite, nbAvis:pr.nbAvis, note:pr.note, avisVerifie:pr.avisVerifie, avisDecision:pr.avisDecision, corrigeLe:pr.corrigeLe||0, avisVerrouille:pr.avisVerrouille||false});
     } else {
-      // Client -> Direction : seulement si la note de pros est PLUS RÉCENTE que celle d'agents.
-      if((pr.corrigeLe||0) > (ag.corrigeLe||0)){
-        ag.qualite = pr.qualite; ag.ponctualite = pr.ponctualite; ag.nbAvis = pr.nbAvis; ag.note = pr.note; ag.avisVerifie = pr.avisVerifie; ag.avisDecision = pr.avisDecision; ag.corrigeLe = pr.corrigeLe||ag.corrigeLe||0;
-      }
+      // V13 : pros = maître, on copie TOUJOURS pros -> agents, même si agents a un corrigeLe plus grand.
+      ag.qualite = pr.qualite; ag.ponctualite = pr.ponctualite; ag.nbAvis = pr.nbAvis; ag.note = pr.note; ag.avisVerifie = pr.avisVerifie; ag.avisDecision = pr.avisDecision; ag.corrigeLe = pr.corrigeLe||ag.corrigeLe||0; if(pr.avisVerrouille) ag.avisVerrouille = true;
     }
   });
   /* synchro 30 Nov : plus de localStorage pour pros/agents */
@@ -654,11 +647,10 @@ function renderAgents(){
   <button class="btn-act" onclick="setStatut(${realIdx},'active')">✅ Activer</button>
   <button class="btn-att" onclick="setStatut(${realIdx},'attente')">⏸️ En attente</button>
   <button class="btn-non" onclick="setStatut(${realIdx},'non')">🔴 Non renouvelé</button>
-  <button class="btn-del" onclick="supprimerParIndex(${realIdx})">🗑️ Supprimer</button>
+  <!-- V13 : bouton Supprimer supprimé à la demande du Directeur -->
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
   <button class="btn-att" onclick="corrigerAvisParNom('${a.nom.replace(/'/g,"")}')">✏️ Corriger la note (faute d’évaluation)</button>
-  <button class="btn-att" onclick="corrigerSimple('${a.nom.replace(/'/g,"")}')" style="background:#f59e0b;color:#fff">✏️ Corriger simple (si l'autre ne marche pas)</button>
-  <button class="btn-att" onclick="deverrouillerNote('${a.nom.replace(/'/g,"")}')" style="background:#fff;color:#111;border:1px solid #999">🔓 Déverrouiller la note (pour laisser voter à nouveau)</button>
+  <!-- V13 : boutons Corriger simple + Déverrouiller supprimés à la demande du Directeur. Il ne reste que 'Corriger la note' -->
   </div><div id="corriger-${realIdx}" style="margin-top:8px"></div><div class="small">${proLie && proLie.avisVerifie ? '✅ Décision Direction : Avis '+ (proLie.avisDecision||'gardé') +' - Vérifié par toi' : '⏳ Avis non encore vérifiés par la Direction'}</div>
   </div></div>`;
  }).join("");
@@ -675,12 +667,11 @@ function setStatut(i,s){
   if(p){p.statut=s; if(s==="active") p.date=agents[i].date; p.wa=agents[i].wa; p.tel=agents[i].tel;}
   else {pros.unshift({n:agents[i].nom,m:agents[i].metier,q:agents[i].quartier||"Maarif",note:5,prix:agents[i].prix||200,wa:agents[i].wa,tel:agents[i].tel,statut:s,code:agents[i].code,date:agents[i].date});}
   // V11 : JAMAIS de localStorage pour pros/agents, sinon chaque navigateur garde sa vieille liste.
-  window.__pushStatut = true;
+  // V13 : UN SEUL envoi. Le 2ème envoi après 800ms laissait le temps à la fenêtre
+  // privée (qui avait encore l'ancienne note en mémoire) de repousser son ancienne note
+  // entre les deux envois, et c'est elle qui gagnait à la fin.
+  window.__corrigeLeLocal = maintenant;
   try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
-  setTimeout(function(){
-    try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
-    setTimeout(function(){ window.__pushStatut = false; }, 600);
-  }, 800);
   qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){}
   render(); try{ renderAgents(); }catch(e){}
   let txt = s==="active" ? "Active" : s==="attente" ? "En attente" : "Non renouvele";
@@ -844,6 +835,19 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
       agents.sort(function(a,b){ var r = rang(a.statut)-rang(b.statut); return r!==0 ? r : parNom(a.nom,b.nom); });
     }
     function appliquer(vPros, vAgents){
+      // V13 : si on vient de corriger une note ICI, et que Firebase renvoie encore
+      // l'ancienne note (fenêtre privée en retard / écho), on garde NOTRE correction.
+      try{
+        if(window.__corrigeLeLocal && Array.isArray(vPros)){
+          vPros.forEach(function(np){
+            var local = pros.find(function(x){ return x && x.n && np && np.n && x.n.toLowerCase()===np.n.toLowerCase(); });
+            if(local && (local.corrigeLe||0) >= window.__corrigeLeLocal && (np.corrigeLe||0) < window.__corrigeLeLocal){
+              np.qualite = local.qualite; np.ponctualite = local.ponctualite; np.nbAvis = local.nbAvis; np.note = local.note;
+              np.avisVerifie = local.avisVerifie; np.avisDecision = local.avisDecision; np.corrigeLe = local.corrigeLe; np.avisVerrouille = local.avisVerrouille;
+            }
+          });
+        }
+      }catch(e){}
       // V11 : un nom présent dans supprimes ne doit JAMAIS être recréé par appliquer().
       // Avant, si un pro manquait dans une liste, on le recréait depuis l'autre liste :
       // un pro supprimé dans pros mais encore dans agents revenait tout seul.
@@ -892,12 +896,10 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
       // Pour chaque pro, on garde la note dont corrigeLe est le plus grand (la plus récente)
       var parNom = {};
       (nouveauPros||[]).forEach(function(pp){ parNom[String(pp.n||"").toLowerCase()] = pp; });
+      // V13 : pros = maître. On aligne TOUJOURS agents sur pros, jamais l'inverse.
       (nouveauAgents||[]).forEach(function(aa){
         var cle = String(aa.nom||"").toLowerCase(); var pp = parNom[cle];
-        if(pp && (aa.corrigeLe||0) > (pp.corrigeLe||0)){
-          pp.qualite=aa.qualite; pp.ponctualite=aa.ponctualite; pp.nbAvis=aa.nbAvis; pp.note=aa.note;
-          pp.avisVerifie=aa.avisVerifie; pp.avisDecision=aa.avisDecision; pp.corrigeLe=aa.corrigeLe; pp.avisVerrouille=aa.avisVerrouille;
-        } else if(pp && (pp.corrigeLe||0) > (aa.corrigeLe||0)){
+        if(pp){
           aa.qualite=pp.qualite; aa.ponctualite=pp.ponctualite; aa.nbAvis=pp.nbAvis; aa.note=pp.note;
           aa.avisVerifie=pp.avisVerifie; aa.avisDecision=pp.avisDecision; aa.corrigeLe=pp.corrigeLe; aa.avisVerrouille=pp.avisVerrouille;
         }
@@ -908,6 +910,9 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
       // V11 : on n'ignore JAMAIS une réception. L'ancien garde __envoiJusqua jetait
       // la mise à jour de l'autre fenêtre pendant 3 secondes : d'où 11 à gauche, 10 à droite.
       var v = snap.val() || {};
+      // V14 : on charge les suppressions connues depuis Firebase, sinon un onglet tout neuf
+      // ne connaît pas les noms supprimés et les laisse réapparaître.
+      try{ if(v.supprimes && typeof v.supprimes === "object"){ Object.keys(v.supprimes).forEach(function(k){ if((v.supprimes[k]||0) > ((window.__supprimes||{})[k]||0)) window.__supprimes[k] = v.supprimes[k]; }); } }catch(e){}
       var vP = v.pros, vA = v.agents;
       if(premierChargement){
         premierChargement = false;
@@ -921,6 +926,11 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
           agents = [];
           window.__firebaseVide = true;
           window.__firebasePret = true;
+          // V14 : on AFFICHE le vide (sinon les zones gardent l'ancien affichage et on croit que ça n'a pas chargé),
+          // et on montre le bandeau de récupération EN HAUT DE LA PAGE, visible sans code.
+          try{ render(); }catch(e){}
+          try{ renderAgents(); }catch(e){}
+          try{ afficherBoutonRecuperation(); }catch(e){}
           // V12 : on n'écrit PLUS pros/agents ici. Si Firebase était vide, on ne le
           // remplit pas tout seul avec [] (ça effaçait tout en V11). La restauration
           // se fait uniquement avec le bouton "Récupérer mes pros".
@@ -937,7 +947,8 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
           // Si on avait quelque chose à envoyer, on l'envoie maintenant que Firebase est prêt
           if(window.__aEnvoyer){ window.__aEnvoyer = false; window.__pushFirebase(); }
         }
-        setStatus("✅ Connecté à la base partagée - tout le monde voit la même liste");
+        // V14 : on dit clairement combien Firebase a renvoyé, pour ne plus confondre "base vide" et "affichage vide".
+        setStatus(window.__firebaseVide ? "⚠️ Base Firebase VIDE (0 pro) - utilise le bandeau jaune en haut pour récupérer" : "✅ Connecté à la base partagée - " + pros.length + " pros reçus de Firebase, même liste partout");
         return;
       }
       // Chargements suivants : les 2 listes arrivent ensemble, on fusionne par date de correction
@@ -960,12 +971,37 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
   setTimeout(function(){
     if(window.__firebasePret) return;
     window.__modeLocal = true; // Firebase injoignable : on affiche, on n'envoie rien (on ne pollue pas la base)
+    // V15 : si Firebase ne répond pas, c'est SOUVENT parce que le fichier est ouvert en APERÇU
+    // (comme sur la capture : "Base partagée non joignable") et que l'aperçu bloque les scripts externes.
+    // Dans ce cas on ne doit PAS conclure "pas de pros". On montre un diagnostic visible :
+    // combien il y a de pros dans la mémoire de CE navigateur, et on propose de les afficher.
+    try{
+      var nbLocal = 0; try{ nbLocal = JSON.parse(localStorage.getItem("pros_casa")||"[]").length; }catch(e){}
+      var nbLocalA = 0; try{ nbLocalA = JSON.parse(localStorage.getItem("agents_casa")||"[]").length; }catch(e){}
+      var diag = document.getElementById("diagFirebaseV15");
+      if(!diag){
+        diag = document.createElement("div");
+        diag.id = "diagFirebaseV15";
+        diag.style.cssText = "background:#fee2e2;border:2px solid #dc2626;border-radius:12px;padding:14px;margin:10px;text-align:center";
+        document.body.prepend(diag);
+      }
+      if(window.location.protocol === "file:" || window.location.hostname === "" || /preview|blob:|ai\.meta|meta\.ai/i.test(window.location.href)){
+        diag.innerHTML = "<b>⚠️ TU ES EN APERÇU, PAS SUR LE VRAI SITE.</b><br>"
+          + "L'aperçu bloque Firebase, donc la liste ne peut pas arriver ici. Ce n'est PAS que tes pros sont effacés.<br>"
+          + "<b>Ne teste JAMAIS ici.</b> Va sur : <b>https://casa-mohammedia.vercel.app/</b> en Chrome normal.<br>"
+          + "<span style='font-size:13px'>Mémoire de ce navigateur : " + nbLocal + " pros / " + nbLocalA + " agents.</span>";
+      } else {
+        diag.innerHTML = "<b>⚠️ Firebase ne répond pas depuis ce site.</b> Vérifie ta connexion, puis recharge avec <b>Ctrl + Maj + R</b>.<br>"
+          + "<span style='font-size:13px'>Mémoire de ce navigateur : " + nbLocal + " pros / " + nbLocalA + " agents. Si Firebase revient, la vraie liste s'affichera.</span>";
+      }
+      diag.style.display = "block";
+    }catch(e){}
     // V12 : si Firebase ne répond pas après 4s, on NE VIDE RIEN.
     // V11 mettait pros=[] ici, et un clic après écrasait Firebase avec ce vide.
     // On laisse pros/agents tels quels, on affiche juste le message, Firebase reste écouté.
     try{ render(); }catch(e){}
     try{ renderAgents(); }catch(e){}
-    setStatus("⚠️ Base partagée non joignable - liste vide en attendant la connexion. Ne réinjecte rien, Firebase va renvoyer la vraie liste.");
+    setStatus("⚠️ Base partagée non joignable - voir le cadre rouge en haut. Si tu es en aperçu, va sur casa-mohammedia.vercel.app");
   }, 4000);
 })();
 </script>
@@ -1174,8 +1210,10 @@ function afficherBoutonRecuperation(){
     el.innerHTML = "<b>⚠️ Base vide détectée</b><br><span style='font-size:13px'>Tes pros ne sont pas perdus si ton ancien navigateur les a encore en mémoire.</span><br>"
       + "<button onclick=\"restaurerDepuisAncienNavigateur()\" style=\"background:#16a34a;color:#fff;padding:12px 16px;margin-top:8px;width:100%\">♻️ Récupérer mes pros depuis cet appareil</button>"
       + "<button onclick=\"restaurerDemos()\" style=\"background:#fff;border:1px solid #999;padding:10px 14px;margin-top:6px;width:100%\">Afficher les démos (Ahmed, SAAD, nabil, wadia...)</button>";
-    var admin = document.getElementById("admin");
-    if(admin) admin.prepend(el); else document.body.prepend(el);
+    // V14 : le bandeau doit être VISIBLE. Avant il était mis dans #admin, qui est caché
+    // tant que le code Direction n'est pas entré -> personne ne le voyait, zones vides sans explication.
+    el.style.display = "block";
+    document.body.prepend(el);
   }
   el.style.display = "block";
 }
@@ -1185,7 +1223,7 @@ setTimeout(function(){ if(window.__firebaseVide) afficherBoutonRecuperation(); }
 // on montre aussi le bouton : ça veut dire que la V11 a vidé la base.
 setTimeout(function(){
   try{
-    if(window.__firebasePret && pros.length===0 && agents.length===0) afficherBoutonRecuperation();
+    if(window.__firebasePret && pros.length===0 && agents.length===0){ try{ render(); renderAgents(); }catch(e){} afficherBoutonRecuperation(); }
   }catch(e){}
 }, 5000);
 function restaurerDepuisAncienNavigateur(){
