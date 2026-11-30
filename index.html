@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V16 • 30 NOV • CORRECTION AVIS = REMPLACER, PAS NOUVEL AVIS</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V17 • 30 NOV • CORRECTION CONSERVÉE - FUSION PAR DATE</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -475,10 +475,24 @@ function validerCorrection(pi){
   // entre les deux envois, et c'est elle qui gagnait à la fin.
   window.__corrigeLeLocal = maintenant;
   try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
-  // V16 : 1 seconde après la correction, on relit Firebase et on écrase le local.
-  // Si l'autre fenêtre a repoussé son ancienne note entre-temps, on la re-corrige
-  // en renvoyant NOTRE correction (elle a le corrigeLe le plus récent, elle gagne).
-  setTimeout(function(){ try{ if(window.__pushFirebase) window.__pushFirebase(); }catch(e){} try{ if(window.__relireFirebase) window.__relireFirebase(); }catch(e){} }, 1000);
+  // V17 : vérification 2 secondes après : on relit Firebase.
+  // Si Firebase contient encore l'ANCIENNE note (envoi perdu / vieille fenêtre),
+  // on renvoie NOTRE correction (corrigeLe plus récent = elle gagne à la fusion).
+  // Sinon on ne touche à rien : la correction est bien conservée.
+  setTimeout(function(){
+    try{
+      firebase.database().ref("casa").once("value").then(function(snap){
+        var v = snap.val() || {};
+        var liste = Array.isArray(v.pros) ? v.pros : [];
+        var fb = liste.find(function(x){ return x && x.n && x.n.toLowerCase()===pro.n.toLowerCase(); });
+        var fbQ = fb ? fb.qualite : null, fbP = fb ? fb.ponctualite : null;
+        if(!fb || fbQ!==c.qualite || fbP!==c.ponctualite){
+          // Firebase n'a pas gardé la correction -> on la renvoie une 2ème fois
+          try{ if(window.__pushFirebase) window.__pushFirebase(); }catch(e){}
+        }
+      });
+    }catch(e){}
+  }, 2000);
   try{ render(); }catch(e){}
   try{ renderAgents(); }catch(e){}
   setTimeout(function(){
@@ -679,10 +693,24 @@ function setStatut(i,s){
   // entre les deux envois, et c'est elle qui gagnait à la fin.
   window.__corrigeLeLocal = maintenant;
   try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
-  // V16 : 1 seconde après la correction, on relit Firebase et on écrase le local.
-  // Si l'autre fenêtre a repoussé son ancienne note entre-temps, on la re-corrige
-  // en renvoyant NOTRE correction (elle a le corrigeLe le plus récent, elle gagne).
-  setTimeout(function(){ try{ if(window.__pushFirebase) window.__pushFirebase(); }catch(e){} try{ if(window.__relireFirebase) window.__relireFirebase(); }catch(e){} }, 1000);
+  // V17 : vérification 2 secondes après : on relit Firebase.
+  // Si Firebase contient encore l'ANCIENNE note (envoi perdu / vieille fenêtre),
+  // on renvoie NOTRE correction (corrigeLe plus récent = elle gagne à la fusion).
+  // Sinon on ne touche à rien : la correction est bien conservée.
+  setTimeout(function(){
+    try{
+      firebase.database().ref("casa").once("value").then(function(snap){
+        var v = snap.val() || {};
+        var liste = Array.isArray(v.pros) ? v.pros : [];
+        var fb = liste.find(function(x){ return x && x.n && x.n.toLowerCase()===pro.n.toLowerCase(); });
+        var fbQ = fb ? fb.qualite : null, fbP = fb ? fb.ponctualite : null;
+        if(!fb || fbQ!==c.qualite || fbP!==c.ponctualite){
+          // Firebase n'a pas gardé la correction -> on la renvoie une 2ème fois
+          try{ if(window.__pushFirebase) window.__pushFirebase(); }catch(e){}
+        }
+      });
+    }catch(e){}
+  }, 2000);
   qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){}
   render(); try{ renderAgents(); }catch(e){}
   let txt = s==="active" ? "Active" : s==="attente" ? "En attente" : "Non renouvele";
@@ -829,15 +857,71 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
         console.warn("V12 : refus d'écraser Firebase avec une liste vide.");
         return;
       }
-      // V11 : ÉCRITURE DIRECTE, SANS RELECTURE + FUSION.
-      // Avant : on relisait Firebase, on fusionnait avec le local (souvent vide ou vieux),
-      // puis on réécrivait. Deux fenêtres qui faisaient ça en même temps s'écrasaient :
-      // la dernière qui écrivait gagnait, l'autre perdait son ajout / sa suppression.
-      // Maintenant : on écrit EXACTEMENT ce qu'il y a en mémoire (pros + agents + supprimes)
-      // en UN SEUL update atomique. L'écouteur on("value") renverra la même chose aux 2 fenêtres.
+      // V17 - FIX DEFINITIF CORRECTION PERDUE : LIRE -> FUSIONNER -> ECRIRE.
+      // Avant (V11-V16) : on écrivait EXACTEMENT la liste en mémoire.
+      // Donc une vieille fenêtre (Chrome normal resté ouvert, ou navigation privée
+      // avec l'ANCIEN avis) écrasait la correction récente dès qu'elle envoyait
+      // quoi que ce soit : la correction disparaissait au retour dans l'appli.
+      // Maintenant : on relit Firebase, on fusionne PRO PAR PRO, seule la version
+      // avec le corrigeLe / statutLe le plus grand gagne, puis on écrit le fusionné.
+      // Une vieille fenêtre ne peut PLUS écraser une correction plus récente.
       window.__dernierEnvoi = new Date().toLocaleTimeString() + " (" + pros.length + " pros)";
       try{ majDebugSync(); }catch(e){}
-      try{ db.ref("casa").update({pros: pros, agents: agents, supprimes: window.__supprimes || {}}); }catch(e){}
+      try{
+        var _localPros = JSON.parse(JSON.stringify(pros));
+        var _localAgents = JSON.parse(JSON.stringify(agents));
+        var _localSupp = JSON.parse(JSON.stringify(window.__supprimes || {}));
+        db.ref("casa").once("value").then(function(snap){
+          var v = snap.val() || {};
+          var fbPros = normaliserListe(v.pros);
+          var fbAgents = normaliserListe(v.agents);
+          // Fusion pros : par nom, la version la plus récente gagne (corrigeLe, puis statutLe/ajouteLe)
+          var _score = function(x){ return Math.max(x.corrigeLe||0, x.statutLe||0, x.ajouteLe||0); };
+          var _fusion = function(fb, loc, cle){
+            var parNom = {};
+            (fb||[]).forEach(function(x){ if(x && x[cle]) parNom[String(x[cle]).toLowerCase()] = JSON.parse(JSON.stringify(x)); });
+            (loc||[]).forEach(function(lx){
+              if(!lx || !lx[cle]) return;
+              var c = String(lx[cle]).toLowerCase();
+              var ex = parNom[c];
+              if(!ex){ parNom[c] = JSON.parse(JSON.stringify(lx)); return; }
+              // Si le local est plus récent : il gagne, champ par champ (notes comprises)
+              if(_score(lx) >= _score(ex)){
+                Object.keys(lx).forEach(function(k){ ex[k] = lx[k]; });
+              }
+              // Si Firebase est plus récent : on garde Firebase, MAIS on ne perd jamais
+              // une correction locale plus récente sur les notes (corrigeLe local > corrigeLe Firebase)
+              if((lx.corrigeLe||0) > (ex.corrigeLe||0)){
+                ex.qualite=lx.qualite; ex.ponctualite=lx.ponctualite; ex.nbAvis=lx.nbAvis; ex.note=lx.note;
+                ex.avisVerifie=lx.avisVerifie; ex.avisDecision=lx.avisDecision; ex.corrigeLe=lx.corrigeLe; ex.avisVerrouille=lx.avisVerrouille;
+              }
+            });
+            // On ne ressuscite jamais un nom supprimé plus récemment que sa dernière modif
+            Object.keys(_localSupp).forEach(function(c){
+              var e = parNom[c];
+              if(e && _localSupp[c] > _score(e)) delete parNom[c];
+            });
+            if(v.supprimes && typeof v.supprimes === "object"){
+              Object.keys(v.supprimes).forEach(function(c){
+                var e = parNom[c];
+                if(e && (v.supprimes[c]||0) > _score(e)) delete parNom[c];
+              });
+            }
+            return Object.keys(parNom).map(function(k){ return parNom[k]; });
+          };
+          var _p = _fusion(fbPros, _localPros, "n");
+          var _a = _fusion(fbAgents, _localAgents, "nom");
+          // Les 2 listes doivent porter la MÊME note : pros = maître
+          _a.forEach(function(aa){
+            var pp = _p.find(function(x){ return x.n && aa.nom && x.n.toLowerCase()===aa.nom.toLowerCase(); });
+            if(pp){ aa.qualite=pp.qualite; aa.ponctualite=pp.ponctualite; aa.nbAvis=pp.nbAvis; aa.note=pp.note; aa.avisVerifie=pp.avisVerifie; aa.avisDecision=pp.avisDecision; aa.corrigeLe=pp.corrigeLe; aa.avisVerrouille=pp.avisVerrouille; }
+          });
+          var _supp = {};
+          Object.keys(_localSupp).forEach(function(k){ _supp[k]=_localSupp[k]; });
+          if(v.supprimes && typeof v.supprimes === "object") Object.keys(v.supprimes).forEach(function(k){ if((v.supprimes[k]||0) > (_supp[k]||0)) _supp[k]=v.supprimes[k]; });
+          return db.ref("casa").update({pros:_p, agents:_a, supprimes:_supp});
+        }).catch(function(e){ /* si la relecture échoue, on n'écrase rien */ });
+      }catch(e){}
     };
     window.triFixe = function(){
       var rang = function(s){ return s==="attente" ? 0 : s==="active" ? 1 : 2; };
@@ -855,6 +939,20 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
             if(local && (local.corrigeLe||0) >= window.__corrigeLeLocal && (np.corrigeLe||0) < window.__corrigeLeLocal){
               np.qualite = local.qualite; np.ponctualite = local.ponctualite; np.nbAvis = local.nbAvis; np.note = local.note;
               np.avisVerifie = local.avisVerifie; np.avisDecision = local.avisDecision; np.corrigeLe = local.corrigeLe; np.avisVerrouille = local.avisVerrouille;
+            }
+          });
+        }
+      }catch(e){}
+      // V17 : si le local a une correction PLUS RECENTE que ce que Firebase renvoie
+      // (écho en retard), on garde le local. Avant, appliquer() écrasait la correction
+      // qui venait d'être faite dès que Firebase renvoyait l'ancienne valeur.
+      try{
+        if(Array.isArray(vPros)){
+          vPros.forEach(function(np){
+            var _l = pros.find(function(x){ return x && x.n && np && np.n && x.n.toLowerCase()===np.n.toLowerCase(); });
+            if(_l && (_l.corrigeLe||0) > (np.corrigeLe||0)){
+              np.qualite=_l.qualite; np.ponctualite=_l.ponctualite; np.nbAvis=_l.nbAvis; np.note=_l.note;
+              np.avisVerifie=_l.avisVerifie; np.avisDecision=_l.avisDecision; np.corrigeLe=_l.corrigeLe; np.avisVerrouille=_l.avisVerrouille;
             }
           });
         }
