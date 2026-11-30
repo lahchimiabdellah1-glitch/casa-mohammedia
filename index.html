@@ -529,7 +529,7 @@ function validerCorrection(pi){
   }, 50);
   delete corrigerChoix[pi];
 }
-  window.addEventListener("beforeunload", function(e){ if(window.__correctionEnCours || window.__statutEnCours){ e.preventDefault(); e.returnValue = "Enregistrement en cours dans Firebase, attends 2 secondes..."; return e.returnValue; } });
+  window.addEventListener("beforeunload", function(e){ if(window.__correctionEnCours || window.__statutEnCours || window.__inscriptionEnCours){ e.preventDefault(); e.returnValue = "Enregistrement en cours dans Firebase, attends 2 secondes..."; return e.returnValue; } });
 function deverrouillerNote(nom){
   let pro = pros.find(function(x){ return x.n && x.n.toLowerCase()===String(nom).toLowerCase(); });
   if(!pro) return;
@@ -663,10 +663,41 @@ function renouveler(){
  let obj={n:nom,m:metier,q:q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:prix,wa:wa,tel:tel,statut:statut,code:code,date:isAuto?"Activé pour 30 jours":date,ajouteLe:Date.now(),statutLe:Date.now()};
  if(ex){Object.assign(ex,obj);}else{pros.unshift(obj);}
  let exA=agents.find(a=>a.nom.toLowerCase()===nom.toLowerCase());
- let aobj={nom:nom,metier:metier,code:code,statut:statut,date:isAuto?"Activé pour 30 jours":date,wa:wa,tel:tel,quartier:q,prix:prix};
+ let aobj={nom:nom,metier:metier,code:code,statut:statut,date:isAuto?"Activé pour 30 jours":date,wa:wa,tel:tel,quartier:q,prix:prix,ajouteLe:Date.now(),statutLe:Date.now()};
  if(exA){Object.assign(exA,aobj); agents=agents.filter(a=>a!==exA); agents.unshift(exA);}else{agents.unshift(aobj);}
- savePros(); saveAgents(); qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){}
- document.getElementById("msgAgent").innerHTML=msg;
+ qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){}
+ // V22 - FIX INSCRIPTION QUI N'ARRIVE PAS EN ZONE DIRECTION :
+ // Avant : renouveler() appelait savePros()/saveAgents() qui sont VIDES
+ // (localStorage supprime pour ne plus avoir 2 listes differentes).
+ // Le nouveau pro restait seulement dans la memoire de CET onglet,
+ // jamais ecrit dans Firebase. La Zone Direction ne le voyait jamais.
+ // Maintenant : on ecrit DIRECTEMENT le nouveau pro dans Firebase
+ // (ajoute aux 2 listes pros + agents) et on ATTEND la confirmation.
+ document.getElementById("msgAgent").innerHTML = "⏳ Envoi de ta demande à la Direction, attends 2 secondes...";
+ window.__inscriptionEnCours = true;
+ try{
+   if(!window.firebase || !firebase.database) throw new Error("Firebase non connecte");
+   var _nomIns = nom, _objIns = obj, _aobjIns = aobj;
+   firebase.database().ref("casa").once("value").then(function(snap){
+     var v = snap.val() || {};
+     var norm = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
+     var fbPros = norm(v.pros), fbAgents = norm(v.agents);
+     var iP = fbPros.findIndex(function(x){ return x && x.n && x.n.toLowerCase()===_nomIns.toLowerCase(); });
+     var iA = fbAgents.findIndex(function(x){ return x && x.nom && x.nom.toLowerCase()===_nomIns.toLowerCase(); });
+     if(iP!==-1) Object.assign(fbPros[iP], _objIns); else fbPros.unshift(_objIns);
+     if(iA!==-1) Object.assign(fbAgents[iA], _aobjIns); else fbAgents.unshift(_aobjIns);
+     return firebase.database().ref("casa").update({pros: fbPros, agents: fbAgents});
+   }).then(function(){
+     window.__inscriptionEnCours = false;
+     document.getElementById("msgAgent").innerHTML = msg + "<br><br>✅ <b>Demande ENREGISTRÉE et envoyée à la Direction !</b> Attends l'activation.";
+   }).catch(function(err){
+     window.__inscriptionEnCours = false;
+     document.getElementById("msgAgent").innerHTML = "⚠️ Firebase n'a PAS confirmé ta demande ("+(err&&err.message||err)+").<br>Ne quitte pas : reclique sur <b>Envoyer ma demande</b>.";
+   });
+ }catch(e){
+   window.__inscriptionEnCours = false;
+   document.getElementById("msgAgent").innerHTML = "⚠️ Erreur : " + e.message + "<br>Reclique sur <b>Envoyer ma demande</b>.";
+ }
  document.getElementById("waAgent").href="https://wa.me/212701295878?text="+encodeURIComponent("Bonjour, je suis "+nom+", voici mon code de transaction Cash Plus : "+code+" pour l'abonnement 99 DH");
  render(); try{ renderAgents(); }catch(e){}
 }
