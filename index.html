@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V17 • 30 NOV • CORRECTION CONSERVÉE - FUSION PAR DATE</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V18 • 30 NOV • BOUTONS STATUT RÉPARÉS + CORRECTION CONSERVÉE</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -677,44 +677,36 @@ function renderAgents(){
  }).join("");
 }
 function setStatut(i,s){
-  // ===== FIX SYNCHRO EN ATTENTE / NON RENOUVELE =====
-  // Probleme avant : saveAgents() puis savePros() = 2 envois separes vers Firebase.
-  // L'autre navigateur (prive) recevait les 2 dans le desordre et l'ancien statut ecrasait le nouveau.
-  // Maintenant : 1 seul envoi atomique des 2 listes + 2eme envoi de securite apres 800ms.
+  // V18 - REECRITURE COMPLETE : l'ancienne version plantait ici.
+  // Elle utilisait "maintenant", "pro" et "c" qui n'existent PAS dans cette fonction
+  // -> ReferenceError -> le clic mourait AVANT l'envoi Firebase et AVANT render().
+  // D'où : boutons Activé / En attente / Non renouvelé qui ne faisaient rien.
   if(!agents[i]) return;
-  agents[i].statut=s;
-  if(s==="active"){let d=new Date(); d.setDate(d.getDate()+30); agents[i].date="Activé jusqu'au "+d.toLocaleDateString("fr-FR");}
-  let p=pros.find(x=>x.n.toLowerCase()===agents[i].nom.toLowerCase());
-  if(p){p.statut=s; if(s==="active") p.date=agents[i].date; p.wa=agents[i].wa; p.tel=agents[i].tel;}
-  else {pros.unshift({n:agents[i].nom,m:agents[i].metier,q:agents[i].quartier||"Maarif",note:5,prix:agents[i].prix||200,wa:agents[i].wa,tel:agents[i].tel,statut:s,code:agents[i].code,date:agents[i].date});}
-  // V11 : JAMAIS de localStorage pour pros/agents, sinon chaque navigateur garde sa vieille liste.
-  // V13 : UN SEUL envoi. Le 2ème envoi après 800ms laissait le temps à la fenêtre
-  // privée (qui avait encore l'ancienne note en mémoire) de repousser son ancienne note
-  // entre les deux envois, et c'est elle qui gagnait à la fin.
-  window.__corrigeLeLocal = maintenant;
+  var maintenantStatut = Date.now();
+  var ag = agents[i];
+  ag.statut = s;
+  ag.statutLe = maintenantStatut;
+  if(s==="active"){ let d=new Date(); d.setDate(d.getDate()+30); ag.date="Activé jusqu'au "+d.toLocaleDateString("fr-FR"); }
+  let pr = pros.find(function(x){ return x && x.n && x.n.toLowerCase()===ag.nom.toLowerCase(); });
+  if(pr){
+    pr.statut = s;
+    pr.statutLe = maintenantStatut;
+    if(s==="active") pr.date = ag.date;
+    pr.wa = ag.wa; pr.tel = ag.tel;
+    // V18 : on ne touche JAMAIS aux notes ici. Un changement de statut
+    // ne doit pas réécrire qualite / ponctualite / nbAvis.
+  } else {
+    // V18 : un pro recréé ne doit JAMAIS repartir à note 5 / 0 avis.
+    pros.unshift({n:ag.nom, m:ag.metier, q:ag.quartier||"Maarif", note:null, qualite:null, ponctualite:null, nbAvis:0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:s, statutLe:maintenantStatut, code:ag.code, date:ag.date, corrigeLe:ag.corrigeLe||0, avisVerrouille:ag.avisVerrouille||false});
+  }
+  // 1 seul envoi fusionné (V17 : LIRE -> FUSIONNER -> ECRIRE). Le statut avec
+  // le statutLe le plus récent gagne, même si une vieille fenêtre envoie après.
   try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
-  // V17 : vérification 2 secondes après : on relit Firebase.
-  // Si Firebase contient encore l'ANCIENNE note (envoi perdu / vieille fenêtre),
-  // on renvoie NOTRE correction (corrigeLe plus récent = elle gagne à la fusion).
-  // Sinon on ne touche à rien : la correction est bien conservée.
-  setTimeout(function(){
-    try{
-      firebase.database().ref("casa").once("value").then(function(snap){
-        var v = snap.val() || {};
-        var liste = Array.isArray(v.pros) ? v.pros : [];
-        var fb = liste.find(function(x){ return x && x.n && x.n.toLowerCase()===pro.n.toLowerCase(); });
-        var fbQ = fb ? fb.qualite : null, fbP = fb ? fb.ponctualite : null;
-        if(!fb || fbQ!==c.qualite || fbP!==c.ponctualite){
-          // Firebase n'a pas gardé la correction -> on la renvoie une 2ème fois
-          try{ if(window.__pushFirebase) window.__pushFirebase(); }catch(e){}
-        }
-      });
-    }catch(e){}
-  }, 2000);
   qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){}
-  render(); try{ renderAgents(); }catch(e){}
-  let txt = s==="active" ? "Active" : s==="attente" ? "En attente" : "Non renouvele";
-  console.log("Statut synchronise : " + agents[i].nom + " -> " + txt);
+  try{ render(); }catch(e){}
+  try{ renderAgents(); }catch(e){}
+  let txt = s==="active" ? "Activé" : s==="attente" ? "En attente" : "Non renouvelé";
+  alert("✅ " + ag.nom + " -> " + txt + ". Statut envoyé. Si l'autre fenêtre ne change pas, ferme-la et rouvre-la.");
 }
 function reparerSync(){
  // Recrée la liste pros depuis agents pour réparer la désynchronisation (Ahmed/Imane activés mais invisibles)
@@ -940,6 +932,15 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
               np.qualite = local.qualite; np.ponctualite = local.ponctualite; np.nbAvis = local.nbAvis; np.note = local.note;
               np.avisVerifie = local.avisVerifie; np.avisDecision = local.avisDecision; np.corrigeLe = local.corrigeLe; np.avisVerrouille = local.avisVerrouille;
             }
+          });
+        }
+      }catch(e){}
+      // V18 : même garde pour le STATUT : si le local a un statutLe plus récent, on le garde.
+      try{
+        if(Array.isArray(vPros)){
+          vPros.forEach(function(np){
+            var _l2 = pros.find(function(x){ return x && x.n && np && np.n && x.n.toLowerCase()===np.n.toLowerCase(); });
+            if(_l2 && (_l2.statutLe||0) > (np.statutLe||0)){ np.statut=_l2.statut; np.date=_l2.date; np.statutLe=_l2.statutLe; }
           });
         }
       }catch(e){}
