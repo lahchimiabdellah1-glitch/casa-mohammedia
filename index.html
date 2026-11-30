@@ -147,49 +147,26 @@ input[data-sec]{ -webkit-text-security: none; }
 </div>
 <script>
 let quartiers = JSON.parse(localStorage.getItem("quartiers_casa")||'["Maarif","Anfa","Ain Sebaa","Hay Hassani","Mohammedia","Casablanca"]');
-let pros = JSON.parse(localStorage.getItem("pros_casa")||'[]');
-if(pros.length===0){pros=[
+// ===== CORRECTION SYNCHRO 30 NOV : Firebase est la SEULE vérité =====
+// Avant : chaque navigateur lisait son localStorage (ZZZZ à gauche, MOI-TYY à droite)
+// et repoussait ses démos vers Firebase, donc les 2 fenêtres s'écrasaient l'une l'autre.
+// Maintenant : on démarre VIDE, on n'affiche rien avant Firebase, on ne réinjecte JAMAIS de démos.
+// Les démos ci-dessous servent UNIQUEMENT si Firebase est totalement vide (1er lancement).
+let DEMOS_CASA = [
 {n:"Ahmed El Fassi",m:"Plombier",q:"Maarif",note:null,qualite:null,ponctualite:null,nbAvis:0,prix:200,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-1",date:"Activé"},
 {n:"SAAD",m:"Plombier",q:"Maarif",note:5,qualite:5,ponctualite:5,nbAvis:1,prix:444,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-SAAD",date:"Activé"},
 {n:"nabil",m:"Plomberie",q:"Maarif",note:5,prix:500,wa:"0701123456",tel:"0701123444",statut:"active",code:"FUSION-1",date:"Activé"},
 {n:"wadia",m:"Ménage",q:"Mohammedia",note:5,prix:100,wa:"+212701295844",tel:"+212701295855",statut:"active",code:"FUSION-2",date:"Activé"},
 {n:"Imane",m:"Femme de ménage",q:"Anfa",note:5,prix:150,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-2",date:"Activé"},
-{n:"Youssef",m:"Électricien",q:"Ain Sebaa",note:null,qualite:null,ponctualite:null,nbAvis:0,prix:180,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-3",date:"Activé"}]; savePros();}
-let agents = JSON.parse(localStorage.getItem("agents_casa")||'[]');
-if(agents.length===0){agents=pros.map(p=>({nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix})); saveAgents();}
+{n:"Youssef",m:"Électricien",q:"Ain Sebaa",note:null,qualite:null,ponctualite:null,nbAvis:0,prix:180,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-3",date:"Activé"}];
+let pros = [];
+let agents = [];
 let mode = localStorage.getItem("mode_casa")||"manuel";
 let qSel="Tous";
-window.addEventListener("load",()=>{let clearQ=()=>{let qi=document.getElementById("rechercheClient2026"); if(qi){qi.value=""; qi.setAttribute("autocomplete","new-password");}}; clearQ(); setTimeout(clearQ,300); setTimeout(clearQ,800); qSel="Tous"; render();});
-function savePros(){localStorage.setItem("pros_casa",JSON.stringify(pros));}
-function saveAgents(){localStorage.setItem("agents_casa",JSON.stringify(agents));}
-// ===== CORRECTIF 27 Nov - NE SUPPRIME RIEN - AJOUTE LES MANQUANTS SANS EFFACER SAAD/hhh =====
-// Problème : if(pros.length===0) ne mettait Ahmed/nabil que si la liste était vide.
-// Si la liste avait déjà SAAD + hhh, Ahmed ne revenait jamais.
-// Solution : on ajoute ceux qui manquent, on garde ceux qui existent.
-(function(){
-  try{
-    var demosManquants = [
-      {n:"Ahmed El Fassi",m:"Plombier",q:"Maarif",note:null,qualite:null,ponctualite:null,nbAvis:0,prix:200,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-1",date:"Activé"},
-      {n:"nabil",m:"Plomberie",q:"Maarif",note:5,prix:500,wa:"0701123456",tel:"0701123444",statut:"active",code:"FUSION-1",date:"Activé"},
-      {n:"wadia",m:"Ménage",q:"Mohammedia",note:5,prix:100,wa:"+212701295844",tel:"+212701295855",statut:"active",code:"FUSION-2",date:"Activé"},
-      {n:"Imane",m:"Femme de ménage",q:"Anfa",note:5,prix:150,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-2",date:"Activé"},
-      {n:"Youssef",m:"Électricien",q:"Ain Sebaa",note:null,qualite:null,ponctualite:null,nbAvis:0,prix:180,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-3",date:"Activé"},
-      {n:"SAAD",m:"Plombier",q:"Maarif",note:5,qualite:5,ponctualite:5,nbAvis:1,prix:444,wa:"0701295878",tel:"0701295878",statut:"active",code:"DEMO-SAAD",date:"Activé"}
-    ];
-    var aAjoute = false;
-    demosManquants.forEach(function(d){
-      var existe = pros.some(function(p){ return p.n && p.n.toLowerCase()===d.n.toLowerCase(); });
-      if(!existe){ pros.push(d); aAjoute = true; }
-    });
-    if(aAjoute){ savePros(); }
-    // Même chose pour agents (Zone Direction)
-    demosManquants.forEach(function(d){
-      var existeA = agents.some(function(a){ return a.nom && a.nom.toLowerCase()===d.n.toLowerCase(); });
-      if(!existeA){ agents.push({nom:d.n,metier:d.m,code:d.code,statut:d.statut,date:d.date,wa:d.wa,tel:d.tel,quartier:d.q,prix:d.prix}); }
-    });
-    saveAgents();
-  }catch(e){}
-})();
+window.__firebasePret = false; // true seulement quand Firebase a répondu 1 fois
+window.addEventListener("load",()=>{let clearQ=()=>{let qi=document.getElementById("rechercheClient2026"); if(qi){qi.value=""; qi.setAttribute("autocomplete","new-password");}}; clearQ(); setTimeout(clearQ,300); setTimeout(clearQ,800); qSel="Tous"; if(window.__firebasePret){ render(); }});
+function savePros(){ /* NE PLUS écrire pros dans localStorage : sinon chaque navigateur garde sa propre liste. Firebase seul décide. */ }
+function saveAgents(){ /* idem : pas de localStorage pour agents */ }
 
 function saveQuartiers(){localStorage.setItem("quartiers_casa",JSON.stringify(quartiers));}
 function cleanNum(n){return (n||"").replace(/\s+/g,"").replace(/^\+212/,"").replace(/^212/,"").replace(/^0/,"");}
@@ -489,7 +466,7 @@ function validerCorrection(pi){
   // En prive, agents arrivait apres pros avec l'ANCIENNE note, et syncAvis() re-ecrasait la nouvelle note.
   // Maintenant : on bloque l'echo Firebase pendant l'envoi + 1 seul envoi des 2 listes + 2eme envoi apres 800ms.
   // Et on NE rappelle PAS syncAvis() ici : il re-ecraserait avec l'ancienne valeur.
-  try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){}
+  /* synchro 30 Nov : plus de localStorage pour pros/agents */
   window.__pushStatut = true;
   try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
   setTimeout(function(){
@@ -516,7 +493,7 @@ function deverrouillerNote(nom){
   pro.avisVerrouille = false;
   let ag = agents.find(function(a){ return a.nom && a.nom.toLowerCase()===String(nom).toLowerCase(); });
   if(ag) ag.avisVerrouille = false;
-  try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){}
+  /* synchro 30 Nov : plus de localStorage pour pros/agents */
   window.__pushStatut = true;
   try{ if(window.__pushFirebase){ window.__pushFirebase(); } }catch(e){}
   setTimeout(function(){ try{ if(window.__pushFirebase){ window.__pushFirebase(); } }catch(e){} setTimeout(function(){ window.__pushStatut=false; },600); },800);
@@ -533,7 +510,7 @@ function reparerNotesForce(){
     let pr = pros.find(function(x){ return x.n && ag.nom && x.n.toLowerCase()===ag.nom.toLowerCase(); });
     if(pr){ ag.qualite=pr.qualite; ag.ponctualite=pr.ponctualite; ag.nbAvis=pr.nbAvis; ag.note=pr.note; ag.avisVerifie=pr.avisVerifie; ag.avisDecision=pr.avisDecision; ag.corrigeLe=maintenant; ag.avisVerrouille=true; pr.avisVerrouille=true; }
   });
-  try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){}
+  /* synchro 30 Nov : plus de localStorage pour pros/agents */
   window.__pushStatut = true;
   try{ if(window.__pushFirebase){ window.__pushFirebase(); } }catch(e){}
   setTimeout(function(){
@@ -581,7 +558,7 @@ function syncAvis(){
       }
     }
   });
-  try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){}
+  /* synchro 30 Nov : plus de localStorage pour pros/agents */
 }
 function render(){
  syncAvis();
@@ -745,36 +722,59 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
 (function(){
   const firebaseConfig = { apiKey: "AIzaSyA1CFqPWUlMIJ5DCpYPaoBD9xnq9It1gVM", authDomain: "casa-mohammedia.firebaseapp.com", databaseURL: "https://casa-mohammedia-default-rtdb.firebaseio.com", projectId: "casa-mohammedia", storageBucket: "casa-mohammedia.firebasestorage.app", messagingSenderId: "710747221216", appId: "1:710747221216:web:dc61ed8e1635e217b97485", measurementId: "G-2C4NP2CDRG" };
   function setStatus(txt){ var el=document.getElementById("statutPartage"); if(!el){ el=document.createElement("div"); el.id="statutPartage"; el.style.cssText="text-align:center;font-size:13px;padding:6px;background:#f0fdf4;border-bottom:1px solid #bbf7d0"; document.body.prepend(el);} el.textContent=txt; }
-  if(firebaseConfig.apiKey==="COLLE-ICI"){ setStatus("✅ Version corrigée prête : Ahmed + nabil + wadia + Imane + Youssef + SAAD visibles partout. Pour synchro temps réel, colle ta config Firebase."); return; }
   try{
     firebase.initializeApp(firebaseConfig);
-    var db=firebase.database(); var refPros=db.ref("casa/pros"); var refAgents=db.ref("casa/agents"); var syncing=false;
-    setStatus("✅ Connecté à la base partagée - tout le monde voit la même liste");
-    // ===== FIX ECOUTE FIREBASE : les 2 listes arrivent ensemble =====
-    // Avant : quand agents arrivait, on ne mettait a jour que agents (pas pros).
-    // Donc en navigation privee, pros gardait l'ancien statut = restait Actif.
-    // Maintenant : chaque arrivee synchronise le statut dans l'autre liste + re-affiche les 2 zones.
+    var db=firebase.database(); var refPros=db.ref("casa/pros"); var refAgents=db.ref("casa/agents");
+    var envoiEnCours=false; // true quand C'EST NOUS qui envoyons -> on ignore l'écho de Firebase
+    setStatus("⏳ Chargement de la liste partagée...");
     window.__pushFirebase = function(){
-      try{ firebase.database().ref("casa/pros").set(pros); firebase.database().ref("casa/agents").set(agents); }catch(e){}
+      if(!window.__firebasePret) return;
+      envoiEnCours=true;
+      try{ refPros.set(pros); refAgents.set(agents); }catch(e){}
+      setTimeout(function(){ envoiEnCours=false; }, 800);
     };
-    function syncStatutAgentsVersPros(){
-      agents.forEach(function(a){
-        var pp = pros.find(function(x){ return x.n && a.nom && x.n.toLowerCase()===a.nom.toLowerCase(); });
-        if(pp && pp.statut !== a.statut){ pp.statut = a.statut; if(a.statut==="active") pp.date = a.date; } if(pp && ((a.corrigeLe||0) > (pp.corrigeLe||0) || a.avisVerrouille)){ pp.qualite=a.qualite; pp.ponctualite=a.ponctualite; pp.nbAvis=a.nbAvis; pp.note=a.note; pp.avisVerifie=a.avisVerifie; pp.avisDecision=a.avisDecision; pp.corrigeLe=a.corrigeLe; if(a.avisVerrouille) pp.avisVerrouille=true; }
-      });
+    function appliquer(vPros, vAgents){
+      if(Array.isArray(vPros)) pros = vPros;
+      if(Array.isArray(vAgents)) agents = vAgents;
+      // Si un pro existe dans une liste mais pas dans l'autre, on le recrée dans l'autre (sans jamais effacer)
+      pros.forEach(function(p){ if(!agents.some(function(a){return a.nom && p.n && a.nom.toLowerCase()===p.n.toLowerCase();})) agents.push({nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix}); });
+      agents.forEach(function(a){ if(!pros.some(function(p){return p.n && a.nom && p.n.toLowerCase()===a.nom.toLowerCase();})) pros.push({n:a.nom,m:a.metier,q:a.quartier,prix:a.prix,wa:a.wa,tel:a.tel,statut:a.statut,code:a.code,date:a.date,note:5,nbAvis:0}); });
+      try{ render(); }catch(e){}
+      try{ if(typeof renderAgents==="function") renderAgents(); }catch(e){}
     }
-    function syncStatutProsVersAgents(){
-      pros.forEach(function(pp){
-        var aa = agents.find(function(x){ return x.nom && pp.n && x.nom.toLowerCase()===pp.n.toLowerCase(); });
-        if(aa && aa.statut !== pp.statut){ aa.statut = pp.statut; } if(aa && !aa.avisVerrouille && (pp.corrigeLe||0) > (aa.corrigeLe||0)){ aa.qualite=pp.qualite; aa.ponctualite=pp.ponctualite; aa.nbAvis=pp.nbAvis; aa.note=pp.note; aa.avisVerifie=pp.avisVerifie; aa.avisDecision=pp.avisDecision; aa.corrigeLe=pp.corrigeLe; }
-      });
-    }
-    refPros.on("value", function(snap){ var v=snap.val(); if(v && Array.isArray(v) && v.length>0 && !syncing && !window.__pushStatut){ syncing=true; pros=v; try{ syncStatutProsVersAgents(); }catch(e){} try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){} try{ render(); }catch(e){} try{ if(typeof renderAgents==="function") renderAgents(); }catch(e){} syncing=false; } });
-    refAgents.on("value", function(snap){ var v=snap.val(); if(v && Array.isArray(v) && v.length>0 && !syncing && !window.__pushStatut){ syncing=true; agents=v; try{ syncStatutAgentsVersPros(); }catch(e){} try{ localStorage.setItem("pros_casa",JSON.stringify(pros)); localStorage.setItem("agents_casa",JSON.stringify(agents)); }catch(e){} try{ render(); }catch(e){} try{ if(typeof renderAgents==="function") renderAgents(); }catch(e){} syncing=false; } });
-    var oP=savePros, oA=saveAgents;
-    window.savePros=function(){ oP(); if(!syncing){ try{ refPros.set(pros); }catch(e){} } };
-    window.saveAgents=function(){ oA(); if(!syncing){ try{ refAgents.set(agents); }catch(e){} } };
-    refPros.once("value").then(function(s){ if(!s.val()){ refPros.set(pros); refAgents.set(agents); } });
+    // 1er chargement : on attend Firebase AVANT d'afficher quoi que ce soit
+    Promise.all([refPros.once("value"), refAgents.once("value")]).then(function(res){
+      var vP = res[0].val(), vA = res[1].val();
+      if(!vP && !vA){
+        // RÉCUPÉRATION 30 NOV : si Firebase est vide, on reprend UNE SEULE FOIS
+        // l'ancien localStorage de CE navigateur (Zone Pro / Zone Direction),
+        // au lieu de mettre les démos. Si ce navigateur n'a rien non plus, on met les démos.
+        var recPros=[], recAgents=[];
+        try{ recPros = JSON.parse(localStorage.getItem("pros_casa")||"[]"); }catch(e){ recPros=[]; }
+        try{ recAgents = JSON.parse(localStorage.getItem("agents_casa")||"[]"); }catch(e){ recAgents=[]; }
+        if(recPros.length>0 || recAgents.length>0){
+          pros = recPros.length>0 ? recPros : recAgents.map(function(a){ return {n:a.nom,m:a.metier,q:a.quartier,prix:a.prix,wa:a.wa,tel:a.tel,statut:a.statut,code:a.code,date:a.date,note:5,nbAvis:0}; });
+          agents = recAgents.length>0 ? recAgents : pros.map(function(pp){ return {nom:pp.n,metier:pp.m,code:pp.code,statut:pp.statut,date:pp.date,wa:pp.wa,tel:pp.tel,quartier:pp.q,prix:pp.prix}; });
+        } else {
+          pros = JSON.parse(JSON.stringify(DEMOS_CASA));
+          agents = pros.map(function(p){ return {nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix}; });
+        }
+        window.__firebasePret = true;
+        envoiEnCours=true;
+        refPros.set(pros); refAgents.set(agents);
+        setTimeout(function(){ envoiEnCours=false; }, 800);
+      } else {
+        window.__firebasePret = true;
+        appliquer(vP||[], vA||[]);
+      }
+      setStatus("✅ Connecté à la base partagée - tout le monde voit la même liste");
+      // 2. Ensuite seulement : écoute en temps réel (même liste vide acceptée, sinon un Supprimer ne se propage pas)
+      refPros.on("value", function(snap){ if(envoiEnCours) return; var v=snap.val(); if(v===null) v=[]; if(Array.isArray(v)){ pros=v; appliquer(pros, agents); } });
+      refAgents.on("value", function(snap){ if(envoiEnCours) return; var v=snap.val(); if(v===null) v=[]; if(Array.isArray(v)){ agents=v; appliquer(pros, agents); } });
+    }).catch(function(){ window.__firebasePret=true; setStatus("⚠️ Base partagée non connectée, réessaie."); });
+    // savePros/saveAgents poussent vers Firebase (et rien d'autre)
+    window.savePros=function(){ if(!window.__firebasePret) return; window.__pushFirebase(); };
+    window.saveAgents=function(){ if(!window.__firebasePret) return; window.__pushFirebase(); };
   }catch(e){ setStatus("⚠️ Base partagée non connectée, mode local actif."); }
 })();
 </script>
@@ -965,61 +965,6 @@ var _loginOrig = window.login;
       document.querySelectorAll('#presta input, #admin input').forEach(function(el){ if(el.id!=='aNom') el.value=''; });
     }
   });
-})();
-</script>
-
-<script>
-// ===== AUTO-SYNC SANS BOUTON FORCER / SYNCHRONISER - 29 Nov =====
-// Quand tu corriges en Chrome normal, ça part TOUT SEUL vers Firebase,
-// et la navigation privée / téléphone reçoivent la correction sans cliquer nulle part.
-// Il suffit de recharger la page privée (ou elle se met à jour toute seule si elle est ouverte).
-function pousserAuto(){
-  try{ localStorage.setItem("pros_casa", JSON.stringify(pros)); }catch(e){}
-  try{ localStorage.setItem("agents_casa", JSON.stringify(agents)); }catch(e){}
-  function unEnvoi(){
-    try{ if(window.__pushFirebase){ window.__pushFirebase(); } }catch(e){}
-    try{ if(window.firebase && firebase.database){
-      firebase.database().ref("casa/pros").set(pros);
-      firebase.database().ref("casa/agents").set(agents);
-    }}catch(e){}
-  }
-  window.__pushStatut = true;
-  unEnvoi();
-  setTimeout(function(){ unEnvoi(); }, 800);
-  setTimeout(function(){ unEnvoi(); }, 2000);
-  setTimeout(function(){ window.__pushStatut = false; }, 2600);
-}
-// Envelopper VALIDER LA CORRECTION : après la correction d'origine, on pousse auto
-(function(){
-  var _validerOrig = window.validerCorrection;
-  if(_validerOrig && !window.__autoSyncValider){
-    window.__autoSyncValider = true;
-    window.validerCorrection = function(pi){
-      var r = _validerOrig(pi);
-      setTimeout(pousserAuto, 100);
-      setTimeout(function(){ try{ var el=document.getElementById("statutPartage"); if(el) el.textContent="✅ Correction envoyée automatiquement vers tous les appareils."; }catch(e){} }, 300);
-      return r;
-    };
-  }
-  // Envelopper aussi changement de statut / ajout / renouvellement
-  ["setStatut","ajouter","renouveler","supprimerParIndex"].forEach(function(nom){
-    if(window[nom] && !window["__autoSync_"+nom]){
-      window["__autoSync_"+nom]=true;
-      var orig=window[nom];
-      window[nom]=function(){ var res=orig.apply(this, arguments); setTimeout(pousserAuto, 200); return res; };
-    }
-  });
-  // Cacher les boutons Forcer / Synchroniser : plus besoin de cliquer dessus
-  function cacherBoutonsManuels(){
-    document.querySelectorAll("button").forEach(function(b){
-      var txt=(b.textContent||"");
-      if(txt.indexOf("Forcer la bonne note")!==-1 || txt.indexOf("Réparer / Synchroniser")!==-1){
-        b.style.display="none";
-      }
-    });
-  }
-  cacherBoutonsManuels();
-  setInterval(cacherBoutonsManuels, 1000);
 })();
 </script>
 </body></html>
