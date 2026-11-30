@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V8 • 30 NOV • RATTRAPAGE AU FOCUS</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V10 • 30 NOV • JAMAIS VIDE</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -623,7 +623,7 @@ function renouveler(){
  let msg = isAuto?`✅ Merci <b>${nom}</b>. Vous êtes activé automatiquement pour 30 jours ! Vous êtes maintenant visible dans la Zone Client.`:`⏳ Merci <b>${nom}</b>. Votre demande est en <b>attente</b>. La Direction va vérifier votre code Cash Plus (99 DH, date récente, nom correspondant) puis vous activer.`;
  // sync pros + agents
  let ex=pros.find(p=>p.n.toLowerCase()===nom.toLowerCase());
- let obj={n:nom,m:metier,q:q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:prix,wa:wa,tel:tel,statut:statut,code:code,date:isAuto?"Activé pour 30 jours":date};
+ let obj={n:nom,m:metier,q:q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:prix,wa:wa,tel:tel,statut:statut,code:code,date:isAuto?"Activé pour 30 jours":date,ajouteLe:Date.now(),statutLe:Date.now()};
  if(ex){Object.assign(ex,obj);}else{pros.unshift(obj);}
  let exA=agents.find(a=>a.nom.toLowerCase()===nom.toLowerCase());
  let aobj={nom:nom,metier:metier,code:code,statut:statut,date:isAuto?"Activé pour 30 jours":date,wa:wa,tel:tel,quartier:q,prix:prix};
@@ -697,6 +697,7 @@ function reparerSync(){
  // Si pros est vide mais agents ne l'est pas, on a déjà réparé. Si les 2 sont vides, on remet les démos.
  saveAgents(); savePros(); render(); alert("Synchronisation faite ! Les professionnels Activés doivent maintenant apparaître dans la Zone Client. Clique sur 'Tous' en haut de la Zone Client.");
 }
+function marquerSupprime(nom){ try{ if(window.__supprimes) window.__supprimes[String(nom).toLowerCase()] = Date.now(); }catch(e){} }
 function supprimerAgentParNom(nom){
   var idx=agents.findIndex(function(a){return a.nom.toLowerCase()===String(nom).toLowerCase();});
   if(idx===-1) return alert("Professionnel introuvable, liste déjà à jour.");
@@ -715,7 +716,7 @@ function supprimerAgent(i){ if(agents[i]) supprimerAgentParNom(agents[i].nom); }
 function ajouter(){
  let n=document.getElementById("pPrenom").value.trim(), m=document.getElementById("pMetier").value.trim(), q=document.getElementById("pQuartier").value, p=Number(document.getElementById("pPrix").value||200), wa=document.getElementById("pWA").value.trim(), tel=document.getElementById("pTel").value.trim();
  if(!n||!m||!wa||!tel) return alert("Mets Nom + Métier + WhatsApp + Téléphone - Pas besoin de code Cash Plus pour l'ajout Directeur");
- let obj={n,m,q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:p,wa,tel,statut:"active",code:"DIRECTEUR - SANS CODE",date:"Activé par Directeur"};
+ let obj={n,m,q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:p,wa,tel,statut:"active",code:"DIRECTEUR - SANS CODE",date:"Activé par Directeur",ajouteLe:Date.now(),statutLe:Date.now()};
  let exP=pros.find(x=>x.n.toLowerCase()===n.toLowerCase()); if(exP){ Object.assign(exP,obj); } else { pros.unshift(obj); }
  let exA=agents.find(x=>x.nom.toLowerCase()===n.toLowerCase()); let aobj={nom:n,metier:m,code:"DIRECTEUR - SANS CODE",statut:"active",date:"Activé par Directeur",wa,tel,quartier:q,prix:p}; if(exA){ Object.assign(exA,aobj); } else { agents.unshift(aobj); }
  savePros(); saveAgents(); qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){} render(); try{ renderAgents(); }catch(e){} alert("Professionnel ajouté et activé directement ! Il apparaît maintenant en Zone Client aussi.");
@@ -772,18 +773,68 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
       var el = document.getElementById("debugSync");
       if(el) el.textContent = "🔄 Synchro : Dernier envoi = " + window.__dernierEnvoi + " | Dernière réception = " + window.__derniereReception + " | Pros affichés = " + pros.length;
     }
+    // FIX V9 - ARCHITECTURE DEFINITIVE : LIRE -> FUSIONNER -> ENVOYER.
+    // Avant : chaque fenêtre envoyait TOUTE sa liste. Une fenêtre ouverte depuis longtemps
+    // avec l'ancienne note (ADNAN 5.0) écrasait la correction récente (3.0) faite dans l'autre fenêtre.
+    // Maintenant : avant d'envoyer, on relit Firebase, on fusionne PRO PAR PRO, et seule
+    // la version la PLUS RECENTE de chaque pro est gardée (par corrigeLe / statutLe / ajouteLe).
+    // Une vieille fenêtre ne peut plus écraser une correction récente. Les suppressions passent
+    // par une liste "supprimes" horodatée, pour ne pas ressusciter un pro supprimé lors de la fusion.
+    window.__supprimes = window.__supprimes || {};
+    window.__pushEnCours = false;
+    window.__pushRedemander = false;
+    function tsPro(x){ return Math.max(x.corrigeLe||0, x.statutLe||0, x.ajouteLe||0); }
+    function fusionnerListes(fbListe, localListe, cleNom){
+      var parNom = {};
+      (fbListe||[]).forEach(function(x){ if(x && x[cleNom]) parNom[String(x[cleNom]).toLowerCase()] = Object.assign({}, x); });
+      (localListe||[]).forEach(function(lx){
+        if(!lx || !lx[cleNom]) return;
+        var cle = String(lx[cleNom]).toLowerCase();
+        // Supprimé plus récemment que la dernière modif de ce pro -> on ne le ressuscite pas
+        var sup = window.__supprimes[cle] || 0;
+        if(sup > tsPro(lx)) { delete parNom[cle]; return; }
+        var ex = parNom[cle];
+        if(!ex){ parNom[cle] = Object.assign({}, lx); return; }
+        // La version la plus récente gagne, champ par champ
+        if((lx.corrigeLe||0) > (ex.corrigeLe||0)){
+          ex.qualite=lx.qualite; ex.ponctualite=lx.ponctualite; ex.nbAvis=lx.nbAvis; ex.note=lx.note;
+          ex.avisVerifie=lx.avisVerifie; ex.avisDecision=lx.avisDecision; ex.corrigeLe=lx.corrigeLe; if(lx.avisVerrouille) ex.avisVerrouille=true;
+        }
+        if((lx.statutLe||0) > (ex.statutLe||0)){ ex.statut=lx.statut; ex.date=lx.date; ex.statutLe=lx.statutLe; }
+        if(tsPro(lx) >= tsPro(ex)){ // infos de contact / prix : la version la plus récente gagne
+          if(lx.wa) ex.wa=lx.wa; if(lx.tel) ex.tel=lx.tel; if(lx.q) ex.q=lx.q; if(lx.quartier) ex.quartier=lx.quartier;
+          if(lx.prix!=null) ex.prix=lx.prix; if(lx.m) ex.m=lx.m; if(lx.metier) ex.metier=lx.metier; if(lx.code) ex.code=lx.code;
+        }
+      });
+      // Appliquer les suppressions connues
+      Object.keys(window.__supprimes).forEach(function(cle){
+        var ex = parNom[cle];
+        if(ex && window.__supprimes[cle] > tsPro(ex)) delete parNom[cle];
+      });
+      return Object.keys(parNom).map(function(k){ return parNom[k]; });
+    }
     window.__pushFirebase = function(){
-      // FIX V6 : on envoie même si __firebasePret est false. Firebase met en file d'attente.
-      // FIX V7 : garde par HORODATAGE. Avant, un booléen envoiEnCours pouvait être remis à false
-      // par le 1er envoi alors que le 2ème envoi n'était pas encore arrivé -> l'écho écrasait.
-      window.__envoiJusqua = Date.now() + 2000;
+      if(window.__modeLocal) return; // Firebase injoignable : on n'envoie rien, on affiche seulement
+      // FIX V7 gardé : garde par horodatage pour ignorer notre propre écho
+      window.__envoiJusqua = Date.now() + 3000;
       window.__dernierEnvoi = new Date().toLocaleTimeString() + " (" + pros.length + " pros)";
-      majDebugSync();
-      window.__envoiJusqua = Date.now() + 2000;
-      // ENVOI ATOMIQUE : pros + agents en 1 seule écriture, ils arrivent ensemble partout.
-      // Avant : 2 set() séparés -> l'autre fenêtre recevait la nouvelle note puis l'ancienne et l'écrasait.
-      try{ db.ref("casa").update({pros: pros, agents: agents}); }catch(e){}
-      /* l'horodatage expire tout seul après 2 sec */
+      try{ majDebugSync(); }catch(e){}
+      if(window.__pushEnCours){ window.__pushRedemander = true; return; }
+      window.__pushEnCours = true;
+      try{
+        db.ref("casa").once("value").then(function(snap){
+          var v = snap.val() || {};
+          // Récupérer les suppressions connues de Firebase (la plus récente gagne)
+          var supFb = v.supprimes || {};
+          Object.keys(supFb).forEach(function(k){ if((supFb[k]||0) > (window.__supprimes[k]||0)) window.__supprimes[k] = supFb[k]; });
+          var prosFusion = fusionnerListes(normaliserListe(v.pros), pros, 'n');
+          var agentsFusion = fusionnerListes(normaliserListe(v.agents), agents, 'nom');
+          pros = prosFusion; agents = agentsFusion;
+          try{ db.ref("casa").update({pros: prosFusion, agents: agentsFusion, supprimes: window.__supprimes}); }catch(e){}
+          window.__pushEnCours = false;
+          if(window.__pushRedemander){ window.__pushRedemander = false; window.__pushFirebase(); }
+        }, function(){ window.__pushEnCours = false; });
+      }catch(e){ window.__pushEnCours = false; }
     };
     window.triFixe = function(){
       var rang = function(s){ return s==="attente" ? 0 : s==="active" ? 1 : 2; };
@@ -898,6 +949,19 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
     window.savePros=function(){ window.__aEnvoyer = true; window.__pushFirebase(); };
     window.saveAgents=function(){ window.__aEnvoyer = true; window.__pushFirebase(); };
   }catch(e){ setStatus("⚠️ Base partagée non connectée, mode local actif."); }
+  // FIX V10 - SECOURS : si Firebase ne répond jamais (aperçu qui bloque les scripts externes,
+  // fichier ouvert en local), les zones ne doivent JAMAIS rester vides.
+  setTimeout(function(){
+    if(window.__firebasePret) return;
+    window.__modeLocal = true; // Firebase injoignable : on affiche, on n'envoie rien (on ne pollue pas la base)
+    try{ var lp = JSON.parse(localStorage.getItem("pros_casa")||"[]"); if(lp.length>0) pros = lp; }catch(e){}
+    try{ var la = JSON.parse(localStorage.getItem("agents_casa")||"[]"); if(la.length>0) agents = la; }catch(e){}
+    if(pros.length===0){ try{ pros = JSON.parse(JSON.stringify(DEMOS_CASA)); }catch(e){ pros = []; } }
+    if(agents.length===0){ agents = pros.map(function(pp){ return {nom:pp.n,metier:pp.m,code:pp.code,statut:pp.statut,date:pp.date,wa:pp.wa,tel:pp.tel,quartier:pp.q,prix:pp.prix}; }); }
+    try{ render(); }catch(e){}
+    try{ renderAgents(); }catch(e){}
+    setStatus("⚠️ Base partagée non joignable depuis cet aperçu - affichage local (démo). Sur casa-mohammedia.vercel.app, la vraie liste Firebase s'affichera.");
+  }, 4000);
 })();
 </script>
 
@@ -939,6 +1003,7 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
 
 <script>
 // ===== FIX SUPPRIMER - écrase l'ancienne version qui ne marchait pas avec Firebase =====
+function marquerSupprime(nom){ try{ if(window.__supprimes) window.__supprimes[String(nom).toLowerCase()] = Date.now(); }catch(e){} }
 function supprimerAgentParNom(nom){
   var nomNettoye = String(nom||'').trim();
   if(!nomNettoye) return alert("Professionnel introuvable.");
@@ -969,7 +1034,7 @@ function supprimerAgent(i){ if(agents[i]) supprimerAgentParNom(agents[i].nom); }
 function supprimerParIndex(i){
   try{
     if(!agents[i]){ alert("Déjà supprimé."); return; }
-    var nomSup = agents[i].nom;
+    var nomSup = agents[i].nom;   marquerSupprime(nomSup);
     // Supprimer de agents et de pros
     agents.splice(i,1);
     pros = pros.filter(function(p){ return !(p.n && p.n.toLowerCase()===String(nomSup).toLowerCase()); });
@@ -987,6 +1052,7 @@ function supprimerParIndex(i){
   }
 }
 // Garder l'ancienne fonction pour compatibilité, mais elle appelle la nouvelle
+function marquerSupprime(nom){ try{ if(window.__supprimes) window.__supprimes[String(nom).toLowerCase()] = Date.now(); }catch(e){} }
 function supprimerAgentParNom(nom){
   var idx = agents.findIndex(function(a){ return a.nom && a.nom.toLowerCase()===String(nom).toLowerCase(); });
   if(idx===-1){ alert("Professionnel introuvable."); return; }
