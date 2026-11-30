@@ -318,7 +318,38 @@ function validerAvis(prosIdx){
     localStorage.setItem("votes_detail_casa", JSON.stringify(vd2));
   }catch(e){}
   delete choixAvis[prosIdx];
-  try{ savePros(); }catch(e){}
+  // V23 - FIX AVIS CLIENT QUI N'ARRIVE PAS EN ZONE DIRECTION :
+  // Avant : validerAvis() appelait savePros() qui est VIDE (localStorage supprime).
+  // La nouvelle note restait seulement dans la memoire de l'onglet du client,
+  // jamais ecrite dans Firebase. La Zone Direction ne la voyait jamais.
+  // Maintenant : on ecrit DIRECTEMENT ce seul pro dans Firebase
+  // (pros/index + agents/index) et on ATTEND la confirmation.
+  window.__avisEnCours = true;
+  var _nomAvis = pro.n, _qAvis = newQ, _pAvis = newP, _nbAvis = newNb, _noteAvis = pro.note;
+  try{
+    if(!window.firebase || !firebase.database) throw new Error("Firebase non connecte");
+    firebase.database().ref("casa").once("value").then(function(snap){
+      var v = snap.val() || {};
+      var norm = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
+      var fbPros = norm(v.pros), fbAgents = norm(v.agents);
+      var iP = fbPros.findIndex(function(x){ return x && x.n && x.n.toLowerCase()===_nomAvis.toLowerCase(); });
+      var iA = fbAgents.findIndex(function(x){ return x && x.nom && x.nom.toLowerCase()===_nomAvis.toLowerCase(); });
+      if(iP===-1 && iA===-1) throw new Error("Pro introuvable dans Firebase");
+      var patch = {qualite:_qAvis, ponctualite:_pAvis, nbAvis:_nbAvis, note:_noteAvis, avisLe:Date.now()};
+      var promesses = [];
+      if(iP!==-1) promesses.push(firebase.database().ref("casa/pros/"+iP).update(patch));
+      if(iA!==-1) promesses.push(firebase.database().ref("casa/agents/"+iA).update(patch));
+      return Promise.all(promesses);
+    }).then(function(){
+      window.__avisEnCours = false;
+    }).catch(function(err){
+      window.__avisEnCours = false;
+      alert("⚠️ Firebase n'a PAS confirmé ton avis ("+(err&&err.message||err)+").\nNe quitte pas : revote pour "+_nomAvis+".");
+    });
+  }catch(e){
+    window.__avisEnCours = false;
+    alert("⚠️ Erreur : " + e.message);
+  }
   try{ syncAvis(); }catch(e){}
   try{ render(); }catch(e){}
   // Message de succès sous la fiche (render a tout reconstruit, on ré-injecte sans re-render qui l'effacerait)
@@ -390,7 +421,14 @@ function corrigerAvisParNom(nom){
   // FIX 2ème correction : la boîte peut être "corriger-<index agents>" (renderAgents) ou "corriger-<index pros>".
   // On cherche les 2, sinon on prend la boîte dans la carte de ce pro.
   let agIdx = agents.findIndex(function(a){ return a.nom && a.nom.toLowerCase()===nom.toLowerCase(); });
-  let box = document.getElementById('corriger-'+pi) || document.getElementById('corriger-'+agIdx);
+  // V23 - FIX ETOILES DE CORRECTION QUI NE CHANGENT RIEN :
+  // Avant : on cherchait la boite avec l'index PROS (corriger-pi), mais en
+  // Zone Direction les boites sont numerotees avec l'index AGENTS
+  // (corriger-realIdx). Quand les 2 listes n'etaient pas dans le meme ordre,
+  // le formulaire s'ouvrait dans la carte d'un AUTRE pro, et les etoiles /
+  // VALIDER / Annuler visaient la mauvaise boite. Maintenant : on cherche
+  // D'ABORD la boite agents (la vraie carte cliquee), puis la boite pros.
+  let box = document.getElementById('corriger-'+agIdx) || document.getElementById('corriger-'+pi);
   // FIX : NE PAS faire return quand la boîte contient l'ancien message "✅ Corrigé".
   // On l'efface et on CONTINUE pour rouvrir le formulaire. Sinon la 2ème correction semble bloquée.
   if(box){ box.innerHTML=''; }
@@ -412,8 +450,14 @@ function corrigerAvisParNom(nom){
     <label>2) Ponctualité :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-corriger="${pi}-ponctualite" data-val="${i}" onclick="choisirCorrigerEtoile(${pi},'ponctualite',${i})" style="background:${i<=Math.round(pAct)?'#facc15':'#fff'}">⭐ ${i}</button>`).join('')}</div>
     <div id="corriger-choix-${pi}" style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;font-weight:700">Tu as choisi : ✨ Qualité = ${Math.round(qAct)} ⭐ | ⏰ Ponctualité = ${Math.round(pAct)} ⭐</div>
     <button type="button" onclick="validerCorrection(${pi})" style="background:#16a34a;color:#fff;width:100%;padding:14px;border-radius:12px;font-size:16px;font-weight:700">✅ VALIDER LA CORRECTION</button>
-    <button type="button" onclick="document.getElementById('corriger-${pi}').innerHTML=''" style="background:#eee;color:#333;width:100%;padding:10px;border-radius:10px;margin-top:6px">Annuler</button>
+    <button type="button" onclick="annulerCorrection('${pro.n.replace(/'/g,"")}')" style="background:#eee;color:#333;width:100%;padding:10px;border-radius:10px;margin-top:6px">Annuler</button>
   </div>`;
+}
+function annulerCorrection(nom){
+  // Ferme la boite de correction du pro, quel que soit son index (pros ou agents)
+  var pi2 = pros.findIndex(function(x){ return x && x.n && x.n.toLowerCase()===String(nom).toLowerCase(); });
+  var ag2 = agents.findIndex(function(a){ return a && a.nom && a.nom.toLowerCase()===String(nom).toLowerCase(); });
+  [pi2, ag2].forEach(function(idx){ if(idx!==-1){ var b=document.getElementById('corriger-'+idx); if(b) b.innerHTML=''; } });
 }
 function choisirCorrigerEtoile(pi, type, val){
   if(!corrigerChoix[pi]) corrigerChoix[pi]={qualite:0, ponctualite:0};
@@ -529,7 +573,7 @@ function validerCorrection(pi){
   }, 50);
   delete corrigerChoix[pi];
 }
-  window.addEventListener("beforeunload", function(e){ if(window.__correctionEnCours || window.__statutEnCours || window.__inscriptionEnCours){ e.preventDefault(); e.returnValue = "Enregistrement en cours dans Firebase, attends 2 secondes..."; return e.returnValue; } });
+  window.addEventListener("beforeunload", function(e){ if(window.__correctionEnCours || window.__statutEnCours || window.__inscriptionEnCours || window.__avisEnCours){ e.preventDefault(); e.returnValue = "Enregistrement en cours dans Firebase, attends 2 secondes..."; return e.returnValue; } });
 function deverrouillerNote(nom){
   let pro = pros.find(function(x){ return x.n && x.n.toLowerCase()===String(nom).toLowerCase(); });
   if(!pro) return;
