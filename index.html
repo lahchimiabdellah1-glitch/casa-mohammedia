@@ -474,25 +474,45 @@ function validerCorrection(pi){
   // privée (qui avait encore l'ancienne note en mémoire) de repousser son ancienne note
   // entre les deux envois, et c'est elle qui gagnait à la fin.
   window.__corrigeLeLocal = maintenant;
-  try{ if(window.__pushFirebase){ window.__pushFirebase(); } else { try{ saveAgents(); }catch(e){} try{ savePros(); }catch(e){} } }catch(e){}
-  // V17 : vérification 2 secondes après : on relit Firebase.
-  // Si Firebase contient encore l'ANCIENNE note (envoi perdu / vieille fenêtre),
-  // on renvoie NOTRE correction (corrigeLe plus récent = elle gagne à la fusion).
-  // Sinon on ne touche à rien : la correction est bien conservée.
-  setTimeout(function(){
+  // V19 - FIX DEFINITIF CORRECTION PERDUE AU REFRESH :
+  // Avant : validerCorrection() appelait __pushFirebase() qui fait
+  // once("value").then(update) = envoi ASYNCHRONE en 2 temps.
+  // Si tu quittais / actualisais avant la fin, l'envoi mourait avec la page
+  // et Firebase gardait l'ANCIENNE note. D'ou : nouvelle note a l'ecran,
+  // ancienne note au retour. Le timer de verification a 2s mourait aussi.
+  // Maintenant : on ecrit DIRECTEMENT ce seul pro dans Firebase
+  // (pros/index + agents/index), on ATTEND la confirmation (.then),
+  // et on n'affiche "Corrige" QUE quand Firebase a confirme.
+  // Tant que ce n'est pas confirme, on bloque la sortie avec un message.
+  window.__correctionEnCours = true;
+  var _nomCorrige = pro.n, _qCorrige = c.qualite, _pCorrige = c.ponctualite, _nbCorrige = pro.nbAvis, _noteCorrige = pro.note;
+  function _ecrireCorrectionDirecte(){
     try{
-      firebase.database().ref("casa").once("value").then(function(snap){
+      if(!window.firebase || !firebase.database) throw new Error("Firebase non connecte");
+      return firebase.database().ref("casa").once("value").then(function(snap){
         var v = snap.val() || {};
-        var liste = Array.isArray(v.pros) ? v.pros : [];
-        var fb = liste.find(function(x){ return x && x.n && x.n.toLowerCase()===pro.n.toLowerCase(); });
-        var fbQ = fb ? fb.qualite : null, fbP = fb ? fb.ponctualite : null;
-        if(!fb || fbQ!==c.qualite || fbP!==c.ponctualite){
-          // Firebase n'a pas gardé la correction -> on la renvoie une 2ème fois
-          try{ if(window.__pushFirebase) window.__pushFirebase(); }catch(e){}
-        }
+        var norm = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
+        var fbPros = norm(v.pros), fbAgents = norm(v.agents);
+        var iP = fbPros.findIndex(function(x){ return x && x.n && x.n.toLowerCase()===_nomCorrige.toLowerCase(); });
+        var iA = fbAgents.findIndex(function(x){ return x && x.nom && x.nom.toLowerCase()===_nomCorrige.toLowerCase(); });
+        if(iP===-1 && iA===-1) throw new Error("Pro introuvable dans Firebase");
+        var patch = {qualite:_qCorrige, ponctualite:_pCorrige, nbAvis:_nbCorrige, note:_noteCorrige, avisVerifie:true, avisDecision:"corrigé", corrigeLe:maintenant, avisVerrouille:true};
+        var promesses = [];
+        if(iP!==-1) promesses.push(firebase.database().ref("casa/pros/"+iP).update(patch));
+        if(iA!==-1) promesses.push(firebase.database().ref("casa/agents/"+iA).update(patch));
+        return Promise.all(promesses);
       });
-    }catch(e){}
-  }, 2000);
+    }catch(e){ return Promise.reject(e); }
+  }
+  _ecrireCorrectionDirecte().then(function(){
+    window.__correctionEnCours = false;
+    try{ if(window.__pushFirebase) window.__pushFirebase(); }catch(e){}
+    var _boxOk = document.getElementById('corriger-'+pi) || document.getElementById('corriger-'+agents.findIndex(function(a){return a.nom && a.nom.toLowerCase()===_nomCorrige.toLowerCase();}));
+    if(_boxOk) _boxOk.innerHTML = '<div style="background:#dcfce7;border:2px solid #16a34a;padding:10px;border-radius:10px;font-weight:700;text-align:center">✅ Corrigé et ENREGISTRÉ dans Firebase ! '+_nomCorrige+' : Qualité '+_qCorrige+'/5 | Ponctualité '+_pCorrige+'/5. Tu peux quitter, la correction restera.</div>';
+  }).catch(function(err){
+    window.__correctionEnCours = false;
+    alert("⚠️ Firebase n'a PAS confirmé la correction ("+(err&&err.message||err)+").\nNe quitte pas : reclique sur VALIDER. La nouvelle note affichée n'est pas encore enregistrée.");
+  });
   try{ render(); }catch(e){}
   try{ renderAgents(); }catch(e){}
   setTimeout(function(){
@@ -507,6 +527,7 @@ function validerCorrection(pi){
   }, 50);
   delete corrigerChoix[pi];
 }
+  window.addEventListener("beforeunload", function(e){ if(window.__correctionEnCours){ e.preventDefault(); e.returnValue = "Correction en cours d'enregistrement dans Firebase, attends 2 secondes..."; return e.returnValue; } });
 function deverrouillerNote(nom){
   let pro = pros.find(function(x){ return x.n && x.n.toLowerCase()===String(nom).toLowerCase(); });
   if(!pro) return;
