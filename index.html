@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V6 • 30 NOV • AJOUT + CORRECTION</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V7 • 30 NOV • AJOUT + CORRECTION</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -743,14 +743,24 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
     var db=firebase.database(); var refPros=db.ref("casa/pros"); var refAgents=db.ref("casa/agents");
     var envoiEnCours=false; // true quand C'EST NOUS qui envoyons -> on ignore l'écho de Firebase
     setStatus("⏳ Chargement de la liste partagée...");
+    window.__dernierEnvoi = "jamais";
+    window.__derniereReception = "jamais";
+    function majDebugSync(){
+      var el = document.getElementById("debugSync");
+      if(el) el.textContent = "🔄 Synchro : Dernier envoi = " + window.__dernierEnvoi + " | Dernière réception = " + window.__derniereReception + " | Pros affichés = " + pros.length;
+    }
     window.__pushFirebase = function(){
       // FIX V6 : on envoie même si __firebasePret est false. Firebase met en file d'attente.
-      // Si on refuse d'envoyer, l'ajout fait avant le 1er chargement est perdu à jamais.
-      envoiEnCours=true;
+      // FIX V7 : garde par HORODATAGE. Avant, un booléen envoiEnCours pouvait être remis à false
+      // par le 1er envoi alors que le 2ème envoi n'était pas encore arrivé -> l'écho écrasait.
+      window.__envoiJusqua = Date.now() + 2000;
+      window.__dernierEnvoi = new Date().toLocaleTimeString() + " (" + pros.length + " pros)";
+      majDebugSync();
+      window.__envoiJusqua = Date.now() + 2000;
       // ENVOI ATOMIQUE : pros + agents en 1 seule écriture, ils arrivent ensemble partout.
       // Avant : 2 set() séparés -> l'autre fenêtre recevait la nouvelle note puis l'ancienne et l'écrasait.
       try{ db.ref("casa").update({pros: pros, agents: agents}); }catch(e){}
-      setTimeout(function(){ envoiEnCours=false; }, 1200);
+      /* l'horodatage expire tout seul après 2 sec */
     };
     window.triFixe = function(){
       var rang = function(s){ return s==="attente" ? 0 : s==="active" ? 1 : 2; };
@@ -813,7 +823,7 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
     }
     var premierChargement = true;
     refCasa.on("value", function(snap){
-      if(envoiEnCours) return;
+      if(Date.now() < (window.__envoiJusqua||0)) return; // c'est notre propre écho, on l'ignore
       var v = snap.val() || {};
       var vP = v.pros, vA = v.agents;
       if(premierChargement){
@@ -831,9 +841,9 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
             agents = pros.map(function(p){ return {nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix}; });
           }
           window.__firebasePret = true;
-          envoiEnCours = true;
+          window.__envoiJusqua = Date.now() + 2000;
           refCasa.update({pros: pros, agents: agents});
-          setTimeout(function(){ envoiEnCours=false; }, 800);
+          /* l'horodatage expire tout seul */
         } else {
           window.__firebasePret = true;
           var np = normaliserListe(vP); var na = normaliserListe(vA);
@@ -843,6 +853,7 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
           na = fusionnerAvecLocal(na, agents, 'nom');
           fusionnerNotes(np, na);
           appliquer(np, na);
+          majDebugSync();
           // Si on avait quelque chose à envoyer, on l'envoie maintenant que Firebase est prêt
           if(window.__aEnvoyer){ window.__aEnvoyer = false; window.__pushFirebase(); }
         }
@@ -850,9 +861,11 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
         return;
       }
       // Chargements suivants : les 2 listes arrivent ensemble, on fusionne par date de correction
+      window.__derniereReception = new Date().toLocaleTimeString() + " (" + (Array.isArray(vP)?vP.length:Object.keys(vP||{}).length) + " pros reçus)";
       var np2 = normaliserListe(vP); var na2 = normaliserListe(vA);
       fusionnerNotes(np2, na2);
       appliquer(np2, na2);
+      majDebugSync();
     });
     // savePros/saveAgents poussent vers Firebase (et rien d'autre)
     // FIX V6 - BUG 1 : avant, si Firebase n'avait pas encore répondu, savePros() faisait "return"
