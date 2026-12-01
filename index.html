@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V27 • 1 DÉC • SUPPRIMER PROFS QUI BLOQUENT + FIX FIREBASE + STATUT + CORRECTION CONSERVÉS</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V28 • 1 DÉC • NOUVEL AJOUT = VOTE OUVERT + SUPPRIMER PROFS QUI BLOQUENT + CORRECTION CONSERVÉE</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -699,6 +699,7 @@ function renouveler(){
  // Protection code déjà utilisé
  let dup = agents.find(a=>a.code && a.code.toLowerCase()===code.toLowerCase()) || pros.find(p=>p.code && p.code.toLowerCase()===code.toLowerCase());
  if(dup){document.getElementById("msgAgent").innerHTML="❌ <b>Ce code a déjà été utilisé.</b> Entrez un autre code. Il ne sera pas activé."; return;}
+ effacerVotePour(nom); // NOUVELLE inscription = vote OUVERT
  let date=new Date().toLocaleString("fr-FR");
  let isAuto = (mode==="auto");
  let statut = isAuto?"active":"attente";
@@ -923,6 +924,26 @@ function supprimerProfsQuiBloquents(){
   }catch(e){ alert("⚠️ Erreur : " + e.message); }
 }
 
+
+// V28 - FIX WAFA BLOQUEE DES L'AJOUT :
+// Cause 1 : ajouter() ne remettait PAS a zero avisVerrouille / avisVerifie / corrigeLe
+// dans la liste pros. Si WAFA existait deja (ancien test HHHJ, ancienne correction),
+// Object.assign gardait l'ancien verrou -> "bloque" des l'ajout, avant tout vote client.
+// Cause 2 : le vote est garde dans CE telephone par NOM (votes_casa / votes_detail_casa).
+// Si ce telephone avait deja vote pour l'ancien WAFA, le nouveau WAFA heritait du blocage.
+// Regle voulue : NOUVEL ajout Direction = NOUVEAU pro = vote OUVERT.
+// Le blocage 24h ne doit arriver QU'APRES : 1) vote client, puis 2) correction Direction.
+// Donc ajouter() remet tout a zero ET efface le vote de ce telephone pour ce nom.
+function effacerVotePour(nom){
+  try{
+    var cle = String(nom||"").toLowerCase();
+    var v = {}; try{ v = JSON.parse(localStorage.getItem("votes_casa")||"{}"); }catch(e){ v={}; }
+    delete v[cle]; localStorage.setItem("votes_casa", JSON.stringify(v));
+    var d = {}; try{ d = JSON.parse(localStorage.getItem("votes_detail_casa")||"{}"); }catch(e){ d={}; }
+    delete d[cle]; localStorage.setItem("votes_detail_casa", JSON.stringify(d));
+  }catch(e){}
+}
+
 function ajouter(){
  // V25 - FIX AJOUT DIRECTION QUI N'APPARAISSAIT NULLE PART :
  // Avant : ajouter() faisait pros.unshift() + savePros()/saveAgents()
@@ -936,7 +957,8 @@ function ajouter(){
  let n=document.getElementById("pPrenom").value.trim(), m=document.getElementById("pMetier").value.trim(), q=document.getElementById("pQuartier").value, p=Number(document.getElementById("pPrix").value||200), wa=document.getElementById("pWA").value.trim(), tel=document.getElementById("pTel").value.trim();
  if(!n||!m||!wa||!tel) return alert("Mets Nom + Métier + WhatsApp + Téléphone - Pas besoin de code Cash Plus pour l'ajout Directeur");
  try{ if(window.__supprimes && window.__supprimes[n.toLowerCase()]) delete window.__supprimes[n.toLowerCase()]; }catch(e){}
- let obj={n,m,q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:p,wa,tel,statut:"active",code:"DIRECTEUR - SANS CODE",date:"Activé par Directeur",ajouteLe:Date.now(),statutLe:Date.now()};
+ effacerVotePour(n); // NOUVEL ajout = vote OUVERT, pas bloque
+ let obj={n,m,q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:p,wa,tel,statut:"active",code:"DIRECTEUR - SANS CODE",date:"Activé par Directeur",ajouteLe:Date.now(),statutLe:Date.now(),avisVerifie:false,avisDecision:"",corrigeLe:0,avisVerrouille:false};
  let exP=pros.find(x=>x.n.toLowerCase()===n.toLowerCase()); if(exP){ Object.assign(exP,obj); } else { pros.unshift(obj); }
  let exA=agents.find(x=>x.nom.toLowerCase()===n.toLowerCase()); let aobj={nom:n,metier:m,code:"DIRECTEUR - SANS CODE",statut:"active",date:"Activé par Directeur",wa,tel,quartier:q,prix:p,ajouteLe:Date.now(),statutLe:Date.now(),note:null,qualite:null,ponctualite:null,nbAvis:0,avisVerifie:false,avisDecision:"",corrigeLe:0,avisVerrouille:false}; if(exA){ Object.assign(exA,aobj); } else { agents.unshift(aobj); }
  qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){} render(); try{ renderAgents(); }catch(e){}
