@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V28 • 1 DÉC • NOUVEL AJOUT = VOTE OUVERT + SUPPRIMER PROFS QUI BLOQUENT + CORRECTION CONSERVÉE</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V29 • 1 DÉC • BOUTON SUPPRIMER PRO + NOUVEL AJOUT VOTE OUVERT + CORRECTION CONSERVÉE</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -768,7 +768,7 @@ function renderAgents(){
   <button class="btn-act" onclick="setStatut(${realIdx},'active')">✅ Activer</button>
   <button class="btn-att" onclick="setStatut(${realIdx},'attente')">⏸️ En attente</button>
   <button class="btn-non" onclick="setStatut(${realIdx},'non')">🔴 Non renouvelé</button>
-  <!-- V13 : bouton Supprimer supprimé à la demande du Directeur -->
+  <button class="btn-non" onclick="supprimerProfDefinitifParIndex(${realIdx})" style="background:#7f1d1d">🗑️ Supprimer</button>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
   <button class="btn-att" onclick="corrigerAvisParNom('${a.nom.replace(/'/g,"")}')">✏️ Corriger la note (faute d’évaluation)</button>
   <!-- V13 : boutons Corriger simple + Déverrouiller supprimés à la demande du Directeur. Il ne reste que 'Corriger la note' -->
@@ -942,6 +942,50 @@ function effacerVotePour(nom){
     var d = {}; try{ d = JSON.parse(localStorage.getItem("votes_detail_casa")||"{}"); }catch(e){ d={}; }
     delete d[cle]; localStorage.setItem("votes_detail_casa", JSON.stringify(d));
   }catch(e){}
+}
+
+
+// V29 - BOUTON SUPPRIMER (demande du Directeur, V28 conservee telle quelle) :
+// Avant : supprimerAgentParNom() / supprimerParIndex() appelaient savePros()/saveAgents()
+// qui sont VIDES (localStorage supprime). La suppression restait seulement dans CET onglet,
+// jamais ecrite dans Firebase, donc le pro revenait au refresh / en Zone Client.
+// Maintenant : supprimerProfDefinitif() marque le nom en supprime, l'enleve des 2 listes
+// locales (pros + agents), puis REECRIT les 2 listes completes dans Firebase
+// (meme methode que ajouter() V25 qui marche) et ATTEND la confirmation.
+// Resultat : supprime en Zone Direction ET en Zone Client, partout, definitivement.
+function supprimerProfDefinitifParIndex(i){
+  try{
+    if(!agents[i]){ alert("Déjà supprimé."); return; }
+    var nomSup = agents[i].nom;
+    if(!confirm("Supprimer " + nomSup + " ?\n\nIl sera supprime en ZONE DIRECTION et en ZONE CLIENT, partout (PC + telephone + internet).\nCette action est definitive.")) return;
+    try{ marquerSupprime(nomSup); }catch(e){}
+    try{ effacerVotePour(nomSup); }catch(e){}
+    agents.splice(i,1);
+    pros = pros.filter(function(p){ return !(p && p.n && p.n.toLowerCase()===String(nomSup).toLowerCase()); });
+    try{ render(); }catch(e){}
+    try{ renderAgents(); }catch(e){}
+    window.__suppressionEnCours = true;
+    try{
+      if(!window.firebase || !firebase.database) throw new Error("Firebase non connecte");
+      var _gardesPros = pros.slice(), _gardesAgents = agents.slice();
+      firebase.database().ref("casa").once("value").then(function(snap){
+        var v = snap.val() || {};
+        var norm = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
+        var fbPros = norm(v.pros).filter(function(x){ return !(x && x.n && x.n.toLowerCase()===String(nomSup).toLowerCase()); });
+        var fbAgents = norm(v.agents).filter(function(a){ return !(a && a.nom && a.nom.toLowerCase()===String(nomSup).toLowerCase()); });
+        return firebase.database().ref("casa").update({pros: nettoyerPourFirebase(fbPros), agents: nettoyerPourFirebase(fbAgents)});
+      }).then(function(){
+        window.__suppressionEnCours = false;
+        alert("✅ " + nomSup + " supprime en Zone Direction ET en Zone Client, partout.");
+      }).catch(function(err){
+        window.__suppressionEnCours = false;
+        alert("⚠️ Firebase n'a PAS confirme la suppression ("+(err&&err.message||err)+").\nNe quitte pas : reclique sur SUPPRIMER pour " + nomSup + ".");
+      });
+    }catch(e){
+      window.__suppressionEnCours = false;
+      alert("⚠️ Erreur : " + e.message);
+    }
+  }catch(err){ alert("Erreur suppression : " + err.message); }
 }
 
 function ajouter(){
