@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V30 • 1 DÉC • CODE CASH PLUS VISIBLE EN DIRECTION + BOUTON SUPPRIMER + CORRECTION CONSERVÉE</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V32 • 1 DÉC • EXPIRATION 30J DEPUIS AFFICHAGE CLIENT + CODE CASH PLUS VISIBLE + CORRECTION CONSERVÉE</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -699,6 +699,7 @@ function renouveler(){
  // Protection code déjà utilisé
  let dup = agents.find(a=>a.code && a.code.toLowerCase()===code.toLowerCase()) || pros.find(p=>p.code && p.code.toLowerCase()===code.toLowerCase());
  if(dup){document.getElementById("msgAgent").innerHTML="❌ <b>Ce code a déjà été utilisé.</b> Entrez un autre code. Il ne sera pas activé."; return;}
+ try{ if(window.__supprimes) delete window.__supprimes[nom.toLowerCase()]; }catch(e){} // V31 : re-inscription apres expiration = le nom peut revenir
  effacerVotePour(nom); // NOUVELLE inscription = vote OUVERT
  let date=new Date().toLocaleString("fr-FR");
  let isAuto = (mode==="auto");
@@ -706,10 +707,10 @@ function renouveler(){
  let msg = isAuto?`✅ Merci <b>${nom}</b>. Vous êtes activé automatiquement pour 30 jours ! Vous êtes maintenant visible dans la Zone Client.`:`⏳ Merci <b>${nom}</b>. Votre demande est en <b>attente</b>. La Direction va vérifier votre code Cash Plus (99 DH, date récente, nom correspondant) puis vous activer.`;
  // sync pros + agents
  let ex=pros.find(p=>p.n.toLowerCase()===nom.toLowerCase());
- let obj={n:nom,m:metier,q:q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:prix,wa:wa,tel:tel,statut:statut,code:code,date:isAuto?"Activé pour 30 jours":date,ajouteLe:Date.now(),statutLe:Date.now(),avisVerifie:false,avisDecision:"",corrigeLe:0,avisVerrouille:false};
+ let obj={n:nom,m:metier,q:q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:prix,wa:wa,tel:tel,statut:statut,code:code,date:isAuto?"Activé pour 30 jours":date,ajouteLe:Date.now(),statutLe:(isAuto?Date.now():0),avisVerifie:false,avisDecision:"",corrigeLe:0,avisVerrouille:false};
  if(ex){Object.assign(ex,obj);}else{pros.unshift(obj);}
  let exA=agents.find(a=>a.nom.toLowerCase()===nom.toLowerCase());
- let aobj={nom:nom,metier:metier,code:code,statut:statut,date:isAuto?"Activé pour 30 jours":date,wa:wa,tel:tel,quartier:q,prix:prix,ajouteLe:Date.now(),statutLe:Date.now(),note:null,qualite:null,ponctualite:null,nbAvis:0,avisVerifie:false,avisDecision:"",corrigeLe:0,avisVerrouille:false};
+ let aobj={nom:nom,metier:metier,code:code,statut:statut,date:isAuto?"Activé pour 30 jours":date,wa:wa,tel:tel,quartier:q,prix:prix,ajouteLe:Date.now(),statutLe:(isAuto?Date.now():0),note:null,qualite:null,ponctualite:null,nbAvis:0,avisVerifie:false,avisDecision:"",corrigeLe:0,avisVerrouille:false};
  if(exA){Object.assign(exA,aobj); agents=agents.filter(a=>a!==exA); agents.unshift(exA);}else{agents.unshift(aobj);}
  qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){}
  // V22 - FIX INSCRIPTION QUI N'ARRIVE PAS EN ZONE DIRECTION :
@@ -986,6 +987,63 @@ function supprimerProfDefinitifParIndex(i){
       alert("⚠️ Erreur : " + e.message);
     }
   }catch(err){ alert("Erreur suppression : " + err.message); }
+}
+
+
+// V31 - EXPIRATION AUTOMATIQUE APRES 30 JOURS (demande du Directeur, V30 conservee) :
+// Regle : DATE DE DEBUT = DATE D'AFFICHAGE EN ZONE CLIENT (pas date d'inscription).
+// Un pro en ATTENTE ne compte pas : son compteur est a 0 tant qu'il n'est pas affiche.
+// Le compteur demarre le jour ou il devient ACTIF / visible en Zone Client (clic Activer,
+// ajout Directeur, ou activation auto). Apres 30 jours affiches, il disparait.
+// Regle : un pro ACTIF dont la derniere activation date de plus de 30 jours
+// disparait AUTOMATIQUEMENT de la ZONE CLIENT et de la ZONE DIRECTION.
+// Il ne revient que s'il se RE-INSCRIT en ZONE PROF (nouvel abonnement 99 DH).
+// Meme regle pour tout le monde : pro inscrit par lui-meme (auto ou manuel)
+// ET pro ajoute par le Directeur (ajouter() met aussi statutLe = date d'ajout).
+// Comment on sait la date d'activation ? statutLe = date du dernier clic Activer / Ajout.
+// A chaque re-activation, statutLe repart a zero, donc les 30 jours repartent.
+// Securite : un vieux pro SANS statutLe (demo / ancien) n'expire JAMAIS,
+// pour ne pas effacer les anciens pros qui n'avaient pas ce champ.
+function verifierExpiration30Jours(){
+  try{
+    if(window.__expirationEnCours) return;
+    var LIMITE = 30*24*60*60*1000; // 30 jours en millisecondes
+    var maintenant = Date.now();
+    var expires = [];
+    pros.forEach(function(pr){
+      if(!pr || pr.statut!=="active") return;
+      var debut = Number(pr.statutLe||0); // = date d'affichage en Zone Client (0 = jamais affiche = ne compte pas)
+      if(!debut) return; // sans statutLe : on ne touche pas (ancien pro / demo)
+      if(maintenant - debut > LIMITE) expires.push(String(pr.n||"").toLowerCase());
+    });
+    if(expires.length===0) return;
+    window.__expirationEnCours = true;
+    expires.forEach(function(nom){
+      try{ marquerSupprime(nom); }catch(e){}
+      try{ effacerVotePour(nom); }catch(e){}
+    });
+    pros = pros.filter(function(pr){ return !(pr && pr.n && expires.indexOf(String(pr.n).toLowerCase())!==-1); });
+    agents = agents.filter(function(a){ return !(a && a.nom && expires.indexOf(String(a.nom).toLowerCase())!==-1); });
+    try{ render(); }catch(e){}
+    try{ renderAgents(); }catch(e){}
+    // Ecrire la liste nettoyee dans Firebase pour que TOUS les telephones voient la disparition
+    try{
+      if(!window.firebase || !firebase.database) throw new Error("Firebase non connecte");
+      var _gardesP = pros.slice(), _gardesA = agents.slice();
+      firebase.database().ref("casa").once("value").then(function(snap){
+        var v = snap.val() || {};
+        var norm = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
+        var fbPros = norm(v.pros).filter(function(x){ return !(x && x.n && expires.indexOf(String(x.n).toLowerCase())!==-1); });
+        var fbAgents = norm(v.agents).filter(function(a){ return !(a && a.nom && expires.indexOf(String(a.nom).toLowerCase())!==-1); });
+        return firebase.database().ref("casa").update({pros: nettoyerPourFirebase(fbPros), agents: nettoyerPourFirebase(fbAgents)});
+      }).then(function(){
+        window.__expirationEnCours = false;
+        console.log("Expiration 30j : " + expires.length + " pro(s) retire(s).");
+      }).catch(function(){
+        window.__expirationEnCours = false;
+      });
+    }catch(e){ window.__expirationEnCours = false; }
+  }catch(e){}
 }
 
 function ajouter(){
@@ -1267,6 +1325,7 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
       agents.forEach(function(a){ if(!pros.some(function(p){return p.n && a.nom && p.n.toLowerCase()===a.nom.toLowerCase();})) pros.push({n:a.nom,m:a.metier,q:a.quartier||"Maarif",prix:a.prix,wa:a.wa,tel:a.tel,statut:a.statut,code:a.code,date:a.date,note:(a.note!=null?a.note:((a.qualite!=null&&a.ponctualite!=null)?(a.qualite+a.ponctualite)/2:null)),qualite:(a.qualite!=null?a.qualite:null),ponctualite:(a.ponctualite!=null?a.ponctualite:null),nbAvis:(a.nbAvis!=null?a.nbAvis:0),avisVerifie:!!a.avisVerifie,avisDecision:a.avisDecision||"",corrigeLe:a.corrigeLe||0,avisVerrouille:!!a.avisVerrouille}); });
       try{ render(); }catch(e){}
       try{ if(typeof renderAgents==="function") renderAgents(); }catch(e){}
+      try{ verifierExpiration30Jours(); }catch(e){} // V31 : expiration auto 30 jours
     }
     // 1er chargement + écoute : UN SEUL écouteur sur casa/ (pros+agents arrivent ENSEMBLE).
     // Avant : 2 écouteurs séparés. pros arrivait d'abord avec la nouvelle note (3.0),
