@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V18 • 30 NOV • BOUTONS STATUT RÉPARÉS + CORRECTION CONSERVÉE</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V25 • 1 DÉC • AJOUT DIRECTION RÉPARÉ + STATUT + CORRECTION CONSERVÉS</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -859,12 +859,47 @@ function supprimerAgentParNom(nom){
 }
 function supprimerAgent(i){ if(agents[i]) supprimerAgentParNom(agents[i].nom); }
 function ajouter(){
+ // V25 - FIX AJOUT DIRECTION QUI N'APPARAISSAIT NULLE PART :
+ // Avant : ajouter() faisait pros.unshift() + savePros()/saveAgents()
+ // mais savePros()/saveAgents() sont VIDES (localStorage supprime).
+ // Le nouveau pro restait seulement dans la memoire de CET onglet,
+ // jamais ecrit dans Firebase. Donc invisible en Zone Direction
+ // apres refresh, et invisible en Zone Client.
+ // Maintenant : meme methode que renouveler() V22, qui marche :
+ // on ecrit DIRECTEMENT le nouveau pro dans Firebase (pros + agents)
+ // et on ATTEND la confirmation avant d'afficher "ajoute".
  let n=document.getElementById("pPrenom").value.trim(), m=document.getElementById("pMetier").value.trim(), q=document.getElementById("pQuartier").value, p=Number(document.getElementById("pPrix").value||200), wa=document.getElementById("pWA").value.trim(), tel=document.getElementById("pTel").value.trim();
  if(!n||!m||!wa||!tel) return alert("Mets Nom + Métier + WhatsApp + Téléphone - Pas besoin de code Cash Plus pour l'ajout Directeur");
+ try{ if(window.__supprimes && window.__supprimes[n.toLowerCase()]) delete window.__supprimes[n.toLowerCase()]; }catch(e){}
  let obj={n,m,q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:p,wa,tel,statut:"active",code:"DIRECTEUR - SANS CODE",date:"Activé par Directeur",ajouteLe:Date.now(),statutLe:Date.now()};
  let exP=pros.find(x=>x.n.toLowerCase()===n.toLowerCase()); if(exP){ Object.assign(exP,obj); } else { pros.unshift(obj); }
- let exA=agents.find(x=>x.nom.toLowerCase()===n.toLowerCase()); let aobj={nom:n,metier:m,code:"DIRECTEUR - SANS CODE",statut:"active",date:"Activé par Directeur",wa,tel,quartier:q,prix:p}; if(exA){ Object.assign(exA,aobj); } else { agents.unshift(aobj); }
- savePros(); saveAgents(); qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){} render(); try{ renderAgents(); }catch(e){} alert("Professionnel ajouté et activé directement ! Il apparaît maintenant en Zone Client aussi.");
+ let exA=agents.find(x=>x.nom.toLowerCase()===n.toLowerCase()); let aobj={nom:n,metier:m,code:"DIRECTEUR - SANS CODE",statut:"active",date:"Activé par Directeur",wa,tel,quartier:q,prix:p,ajouteLe:Date.now(),statutLe:Date.now()}; if(exA){ Object.assign(exA,aobj); } else { agents.unshift(aobj); }
+ qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){} render(); try{ renderAgents(); }catch(e){}
+ window.__ajoutDirectionEnCours = true;
+ try{
+   if(!window.firebase || !firebase.database) throw new Error("Firebase non connecte");
+   var _nomDir=n, _objDir=obj, _aobjDir=aobj;
+   firebase.database().ref("casa").once("value").then(function(snap){
+     var v = snap.val() || {};
+     var norm = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
+     var fbPros = norm(v.pros), fbAgents = norm(v.agents);
+     var iP = fbPros.findIndex(function(x){ return x && x.n && x.n.toLowerCase()===_nomDir.toLowerCase(); });
+     var iA = fbAgents.findIndex(function(x){ return x && x.nom && x.nom.toLowerCase()===_nomDir.toLowerCase(); });
+     if(iP!==-1) Object.assign(fbPros[iP], _objDir); else fbPros.unshift(_objDir);
+     if(iA!==-1) Object.assign(fbAgents[iA], _aobjDir); else fbAgents.unshift(_aobjDir);
+     return firebase.database().ref("casa").update({pros: fbPros, agents: fbAgents});
+   }).then(function(){
+     window.__ajoutDirectionEnCours = false;
+     alert("✅ Professionnel ajouté et activé directement ! Il apparaît maintenant en Zone Direction ET en Zone Client.");
+     try{ document.getElementById("pPrenom").value=""; document.getElementById("pMetier").value=""; document.getElementById("pWA").value=""; document.getElementById("pTel").value=""; }catch(e){}
+   }).catch(function(err){
+     window.__ajoutDirectionEnCours = false;
+     alert("⚠️ Firebase n'a PAS confirmé l'ajout ("+(err&&err.message||err)+").\nNe quitte pas : reclique sur AJOUTER ET ACTIVER DIRECTEMENT.");
+   });
+ }catch(e){
+   window.__ajoutDirectionEnCours = false;
+   alert("⚠️ Erreur : " + e.message + "\nReclique sur AJOUTER ET ACTIVER DIRECTEMENT.");
+ }
 }
 let acts=["Plomberie","Électricité","Ménage","Peinture","Jardinage","Climatisation"];
 function renderActs(){let el=document.getElementById("acts"); if(el) el.innerHTML=acts.map((a,i)=>`<input value="${a}" onchange="acts[${i}]=this.value">`).join("");}
