@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V27 • CORRIGER LES AVIS • 30 NOV • BOUTONS STATUT RÉPARÉS + CORRECTION CONSERVÉE</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V18 • 30 NOV • BOUTONS STATUT RÉPARÉS + CORRECTION CONSERVÉE</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -130,10 +130,7 @@ input[data-sec]{ -webkit-text-security: none; }
 2. Cherche le code que le pro a entré<br>
 3. Vérifie : <b>Montant = 99 DH ? Date = aujourd'hui / récente ? Nom de l'envoyeur = Nom du pro ?</b><br>
 4. Si montant ≠ 99 DH, ou date vieille, ou nom différent → c'est un code pour un autre service ou périmé / faux → clique sur <b>Refuser / Supprimer</b>.</div>
-<div class="card"><h3>Professionnels / Demandes</h3> <div class="counts" id="counts"></div>
-<button onclick="choisirProACorriger()" style="background:#f59e0b;color:#111;width:100%;padding:14px;font-size:16px;margin:8px 0">✏️ CORRIGER LES AVIS</button>
-<p class="small" style="text-align:center;margin:0">Clique, choisis le professionnel, choisis les 2 notes en étoiles, puis VALIDER. La correction s'affiche en Zone Direction ET en Zone Client.</p>
-<div id="listeAgents"></div></div>
+<div class="card"><h3>Professionnels / Demandes</h3> <div class="counts" id="counts"></div><div id="listeAgents"></div></div>
 <div class="card"><h3>➕ Ajouter un professionnel manuellement (par le Directeur)</h3>
 <p class="small"><b>Ajout Directeur : manuel, sans code Cash Plus. Le professionnel est activé directement.</b></p>
 <label>Prénom / Nom *</label><input id="pPrenom" placeholder="Ex: Karim">
@@ -416,28 +413,6 @@ function corrigerSimple(nom){
   corrigerChoix[pi] = {qualite: q, ponctualite: p, nom: pro.n};
   validerCorrection(pi);
 }
-function choisirProACorriger(){
-  try{ syncAvis(); }catch(e){}
-  var liste = pros.filter(function(p){ return p && p.n; });
-  if(liste.length===0){ alert("Aucun professionnel pour le moment.\nLa Zone Direction est vide."); return; }
-  var txt = "✏️ CORRIGER LES AVIS\n\nChoisis le NUMERO du professionnel :\n\n";
-  liste.forEach(function(p, i){
-    var q = (p.nbAvis||0)>0 || p.avisVerrouille ? Number(p.qualite||p.note||0).toFixed(1)+"/5 | "+Number(p.ponctualite||p.note||0).toFixed(1)+"/5" : "Pas encore noté";
-    txt += (i+1) + ". " + p.n + " - " + (p.m||"") + " (" + q + ")\n";
-  });
-  txt += "\nTape le numero (1 a " + liste.length + ") :";
-  var rep = prompt(txt, "1");
-  if(!rep) return;
-  var idx = parseInt(rep, 10) - 1;
-  if(isNaN(idx) || idx<0 || idx>=liste.length){ alert("Numero invalide. Reclique sur CORRIGER LES AVIS et tape un numero entre 1 et "+liste.length+"."); return; }
-  // On ouvre la boite de correction de ce pro, dans sa carte Direction
-  corrigerAvisParNom(liste[idx].n);
-  // On fait defiler jusqu'a sa carte pour que tu voies la boite
-  setTimeout(function(){
-    var cartes = document.querySelectorAll("#listeAgents .agent");
-    for(var i=0;i<cartes.length;i++){ if(cartes[i].textContent.indexOf(liste[idx].n)>=0){ cartes[i].scrollIntoView({behavior:"smooth", block:"center"}); cartes[i].style.outline="3px solid #f59e0b"; break; } }
-  }, 150);
-}
 function corrigerAvisParNom(nom){
   // Ne touche PAS à Zone Client / Zone Pro : on ouvre juste la correction ici, en Zone Direction
   let pro = pros.find(x=>x.n.toLowerCase()===nom.toLowerCase());
@@ -658,7 +633,7 @@ function syncAvis(){
   // UNE SEULE VERITE, DANS LES 2 SENS, AVEC HORODATAGE : la correction la plus recente gagne.
   // Avant : si agents arrivait avec l'ancienne note corrigee, il ecrasait la nouvelle note de pros.
   agents.forEach(function(ag){
-    let pr = pros.find(x=>String(x.n||'').toLowerCase()===String(ag.nom||'').toLowerCase()); // V26
+    let pr = pros.find(x=>x.n.toLowerCase()===ag.nom.toLowerCase());
     if(!pr){
       pros.unshift({n:ag.nom, m:ag.metier, q:ag.quartier||"Maarif", note:(ag.note!=null?ag.note:null), qualite:(ag.qualite!=null?ag.qualite:null), ponctualite:(ag.ponctualite!=null?ag.ponctualite:null), nbAvis:ag.nbAvis||0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:ag.statut, code:ag.code||"", date:ag.date||"", avisVerifie:ag.avisVerifie||false, avisDecision:ag.avisDecision||"", corrigeLe:ag.corrigeLe||0, avisVerrouille:ag.avisVerrouille||false});
     } else {
@@ -672,7 +647,7 @@ function syncAvis(){
     }
   });
   pros.forEach(function(pr){
-    let ag = agents.find(a=>String(a.nom||'').toLowerCase()===String(pr.n||'').toLowerCase()); // V26
+    let ag = agents.find(a=>a.nom.toLowerCase()===pr.n.toLowerCase());
     if(!ag){
       agents.unshift({nom:pr.n, metier:pr.m, code:pr.code||"", statut:pr.statut, date:pr.date||"", wa:pr.wa, tel:pr.tel, quartier:pr.q, prix:pr.prix, qualite:pr.qualite, ponctualite:pr.ponctualite, nbAvis:pr.nbAvis, note:pr.note, avisVerifie:pr.avisVerifie, avisDecision:pr.avisDecision, corrigeLe:pr.corrigeLe||0, avisVerrouille:pr.avisVerrouille||false});
     } else {
@@ -702,7 +677,7 @@ function render(){
  let elPros=document.getElementById("listePros");
  if(elPros){
    elPros.innerHTML = pros.map(function(pp){
-     let hasAvisP=(pp.nbAvis||0)>0; let qq=(hasAvisP ? (pp.qualite!=null?pp.qualite:(pp.note||0)) : 0); let txtQQ=hasAvisP ? (starsHTML(qq)+" "+Number(qq).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté";
+     let hasAvisP=((pp.nbAvis||0)>0) || !!pp.avisVerrouille; let qq=(hasAvisP ? (pp.qualite!=null?pp.qualite:(pp.note||0)) : 0); let txtQQ=hasAvisP ? (starsHTML(qq)+" "+Number(qq).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté";
      let ppn=(hasAvisP ? (pp.ponctualite!=null?pp.ponctualite:(pp.note||0)) : 0); let txtPP=hasAvisP ? (starsHTML(ppn)+" "+Number(ppn).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté";
      let st = pp.statut==="active" ? "🟢 Activé - visible en Zone Client" : pp.statut==="attente" ? "🟡 En attente - pas encore visible en Zone Client" : "🔴 Non renouvelé";
      return `<div class="card" style="margin-bottom:8px"><b>${pp.n}</b> - ${pp.m} - ${pp.q}<br><div style="margin:6px 0;line-height:1.8">✨ Qualité : <b>${txtQQ}</b><br>⏰ Ponctualité : <b>${txtPP}</b> <span class="small">(${pp.nbAvis||0} avis) ${pp.avisVerifie ? '✅ Vérifié par la Direction' : ''}</span></div><span class="small">${st}</span><br>À partir de ${pp.prix} DH</div>`;
@@ -770,40 +745,24 @@ function renouveler(){
  document.getElementById("waAgent").href="https://wa.me/212701295878?text="+encodeURIComponent("Bonjour, je suis "+nom+", voici mon code de transaction Cash Plus : "+code+" pour l'abonnement 99 DH");
  render(); try{ renderAgents(); }catch(e){}
 }
-function normaliserStatut(s, defaut){
-  s = String(s||'').toLowerCase().trim();
-  if(s.indexOf('active')>=0 || s.indexOf('activ')>=0 || s.indexOf('30 jour')>=0) return 'active';
-  if(s.indexOf('attente')>=0 || s.indexOf('en att')>=0) return 'attente';
-  if(s.indexOf('non')>=0 || s.indexOf('renouvel')>=0) return 'non';
-  return defaut||'attente';
-}
 function renderAgents(){
  syncAvis(); if(window.triFixe) window.triFixe();
- // V26 FIX NOMS DIRECTION : un statut "Activé", "Activé pour 30 jours" ou vide jetait le pro hors des 3 filtres -> Direction vide.
- // On normalise agents ET pros sur les memes 3 statuts, sans perdre le pro.
- agents.forEach(function(a){ a.statut = normaliserStatut(a.statut, 'attente'); });
- pros.forEach(function(p){ p.statut = normaliserStatut(p.statut, 'attente'); });
- syncAvis();
 
  let parNomA=function(a,b){ return String(a.nom||"").toLowerCase().localeCompare(String(b.nom||"").toLowerCase()); }; let att=agents.filter(a=>a.statut==="attente").sort(parNomA), act=agents.filter(a=>a.statut==="active").sort(parNomA), non=agents.filter(a=>a.statut==="non").sort(parNomA);
  document.getElementById("counts").innerHTML=`<span>🟡 En attente : ${att.length}</span><span>🟢 Activés : ${act.length}</span><span>🔴 Non renouvelés : ${non.length}</span>`;
- let ordered=[...att,...act,...non].filter(a=>a && (a.nom||a.n)); // V25
- if(ordered.length===0 && pros.length>0){ // V26 filet : Direction = meme liste que Client, jamais vide si pros existe
-    agents = pros.map(function(p){ return {nom:p.n, metier:p.m, code:p.code||'', statut:normaliserStatut(p.statut,'attente'), date:p.date||'', wa:p.wa, tel:p.tel, quartier:p.q, prix:p.prix, qualite:p.qualite, ponctualite:p.ponctualite, nbAvis:p.nbAvis||0, note:p.note, avisVerifie:p.avisVerifie, avisDecision:p.avisDecision, corrigeLe:p.corrigeLe||0, avisVerrouille:p.avisVerrouille||false}; });
-    ordered = agents.slice();
-  }
-  if(ordered.length===0){document.getElementById("listeAgents").innerHTML="<p>Aucune demande pour le moment.</p>";return;}
+ let ordered=[...att,...act,...non];
+ if(ordered.length===0){document.getElementById("listeAgents").innerHTML="<p>Aucune demande pour le moment.</p>";return;}
  document.getElementById("listeAgents").innerHTML=ordered.map(a=>{
   let realIdx=agents.indexOf(a);
   let cls=a.statut==="attente"?"attente":a.statut==="active"?"active":"non";
   let statutTxt=a.statut==="attente"?"🟡 En attente d'activation":a.statut==="active"?"🟢 Activé - 30 jours":"🔴 Non renouvelé";
   // duplicate check
   let isDup = agents.filter(x=>x.code && x.code.toLowerCase()===(a.code||"").toLowerCase()).length>1;
-  let proLie = pros.find(x=>String(x.n||'').toLowerCase()===String(a.nom||'').toLowerCase()); // V25 FIX NOMS PERDUS : find securise, un pro sans nom ne doit jamais bloquer l'affichage
-  if(!proLie) proLie = a; let hasAvisD = proLie ? (((proLie.nbAvis||0)>0) || !!proLie.avisVerrouille) : false; // V24 FIX : une note CORRIGEE par Direction s'affiche meme si nbAvis==0 (comme en Zone Client) let qDir = proLie ? (hasAvisD ? (proLie.qualite!=null?proLie.qualite:(proLie.note||0)) : 0) : 0; let txtQDir = hasAvisD ? (starsHTML(qDir)+" "+Number(qDir).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté";
+  let proLie = pros.find(x=>x.n.toLowerCase()===a.nom.toLowerCase());
+  let hasAvisD = proLie ? (((proLie.nbAvis||0)>0) || !!proLie.avisVerrouille) : false; let qDir = proLie ? (hasAvisD ? (proLie.qualite!=null?proLie.qualite:(proLie.note||0)) : 0) : 0; let txtQDir = hasAvisD ? (starsHTML(qDir)+" "+Number(qDir).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté";
   let ponDir = proLie ? (hasAvisD ? (proLie.ponctualite!=null?proLie.ponctualite:(proLie.note||0)) : 0) : 0; let txtPDir = hasAvisD ? (starsHTML(ponDir)+" "+Number(ponDir).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté";
-  let nbDir = proLie ? (proLie.nbAvis||0) : 0; let txtNbDir = (nbDir>0) ? (nbDir+' avis') : (proLie && proLie.avisVerrouille ? '1 avis corrigé' : '0 avis'); // V24
-  return `<div class="agent ${cls}"><b>${a.nom||a.n||'Professionnel sans nom'}</b> - ${a.metier} - ${a.quartier||""}<br><div style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;line-height:1.8">⭐ <b>ÉTOILES - MÊME NOTE QUE ZONE CLIENT (synchronisé) :</b><br>✨ Qualité : <b>${txtQDir}</b><br>⏰ Ponctualité : <b>${txtPDir}</b><br>📝 Nombre d'avis : <b>${txtNbDir}</b> ${nbDir>=5&&Number(qDir)>=4.9?'<br><span style="color:#dc2626;font-weight:800">⚠️ SUSPECT : beaucoup d’avis parfaits, à vérifier !</span>':''}</div><br><span class="small">Code Cash Plus : <b>••••••••</b> <span style="color:#64748b">(masqué - vérifie dans ton appli Cash Plus)</span> ${isDup?'<span style="color:#dc2626;font-weight:800">⚠️ CODE DUPLIQUÉ - À VÉRIFIER</span>':""} | ${a.date||""}</span><br><span class="small">💬 WhatsApp : ${a.wa||"—"} | 📞 Tél : ${a.tel||"—"}</span><br><b>${statutTxt}</b><div class="btnrow">
+  let nbDir = proLie ? (proLie.nbAvis||0) : 0;
+  return `<div class="agent ${cls}"><b>${a.nom}</b> - ${a.metier} - ${a.quartier||""}<br><div style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;line-height:1.8">⭐ <b>ÉTOILES - MÊME NOTE QUE ZONE CLIENT (synchronisé) :</b><br>✨ Qualité : <b>${txtQDir}</b><br>⏰ Ponctualité : <b>${txtPDir}</b><br>📝 Nombre d'avis : <b>${nbDir} avis</b> ${nbDir>=5&&Number(qDir)>=4.9?'<br><span style="color:#dc2626;font-weight:800">⚠️ SUSPECT : beaucoup d’avis parfaits, à vérifier !</span>':''}</div><br><span class="small">Code Cash Plus : <b>••••••••</b> <span style="color:#64748b">(masqué - vérifie dans ton appli Cash Plus)</span> ${isDup?'<span style="color:#dc2626;font-weight:800">⚠️ CODE DUPLIQUÉ - À VÉRIFIER</span>':""} | ${a.date||""}</span><br><span class="small">💬 WhatsApp : ${a.wa||"—"} | 📞 Tél : ${a.tel||"—"}</span><br><b>${statutTxt}</b><div class="btnrow">
   <button class="btn-act" onclick="setStatut(${realIdx},'active')">✅ Activer</button>
   <button class="btn-att" onclick="setStatut(${realIdx},'attente')">⏸️ En attente</button>
   <button class="btn-non" onclick="setStatut(${realIdx},'non')">🔴 Non renouvelé</button>
