@@ -70,7 +70,7 @@ label{font-weight:700;font-size:14px}
 .code-box{ -webkit-text-security: disc !important; text-security: disc !important; }
 input[data-sec]{ -webkit-text-security: none; }
 </style>
-</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V25 • 1 DÉC • AJOUT DIRECTION RÉPARÉ + STATUT + CORRECTION CONSERVÉS</div>
+</head><body><div id="debugSync" style="text-align:center;font-size:12px;background:#fefce8;color:#111;padding:5px;border-bottom:1px solid #facc15">⏳ Synchro : en attente de Firebase...</div><div id="versionCasa" style="text-align:center;font-size:12px;font-weight:800;background:#0f172a;color:#fff;padding:6px">VERSION V27 • 1 DÉC • SUPPRIMER PROFS QUI BLOQUENT + FIX FIREBASE + STATUT + CORRECTION CONSERVÉS</div>
 <div style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden">Casa-Mohammedia Services - Prestataires à Casablanca et Mohammedia. Ménage, plomberie, électricité, peinture, jardinage, déménagement, réparation à domicile à Casablanca et Mohammedia au Maroc. Trouvez un artisan de confiance et demandez un devis rapide sur WhatsApp.</div>
 <div style="position:absolute;left:-9999px;top:-9999px;opacity:0;height:0;overflow:hidden" aria-hidden="true"><input type="text" name="fake-username" tabindex="-1" autocomplete="off"><input type="password" name="fake-password" tabindex="-1" autocomplete="off"></div>
 <header><h1>Casa-Mohammedia Services</h1><div class="muted">Trouvez quelqu'un de confiance, aujourd'hui.</div><div class="muted">Vous êtes sur : ZONE DIRECTION</div></header>
@@ -131,6 +131,7 @@ input[data-sec]{ -webkit-text-security: none; }
 3. Vérifie : <b>Montant = 99 DH ? Date = aujourd'hui / récente ? Nom de l'envoyeur = Nom du pro ?</b><br>
 4. Si montant ≠ 99 DH, ou date vieille, ou nom différent → c'est un code pour un autre service ou périmé / faux → clique sur <b>Refuser / Supprimer</b>.</div>
 <div class="card"><h3>Professionnels / Demandes</h3> <div class="counts" id="counts"></div><div id="listeAgents"></div></div>
+<div class="card" style="border:2px solid #f59e0b"><h3>🧹 Profs qui bloquent Firebase</h3><p class="small">Si l'ajout affiche "Firebase n'a PAS confirmé", clique ici UNE FOIS. Ça supprime seulement les profs sans nom / sans métier / doublons, et ça nettoie les champs vides qui bloquent l'envoi. Tes bons profs et leurs notes restent.</p><button class="b-client" style="width:100%;background:#f59e0b;color:#111" onclick="supprimerProfsQuiBloquents()">🧹 Supprimer les profs qui bloquent</button></div>
 <div class="card"><h3>➕ Ajouter un professionnel manuellement (par le Directeur)</h3>
 <p class="small"><b>Ajout Directeur : manuel, sans code Cash Plus. Le professionnel est activé directement.</b></p>
 <label>Prénom / Nom *</label><input id="pPrenom" placeholder="Ex: Karim">
@@ -704,10 +705,10 @@ function renouveler(){
  let msg = isAuto?`✅ Merci <b>${nom}</b>. Vous êtes activé automatiquement pour 30 jours ! Vous êtes maintenant visible dans la Zone Client.`:`⏳ Merci <b>${nom}</b>. Votre demande est en <b>attente</b>. La Direction va vérifier votre code Cash Plus (99 DH, date récente, nom correspondant) puis vous activer.`;
  // sync pros + agents
  let ex=pros.find(p=>p.n.toLowerCase()===nom.toLowerCase());
- let obj={n:nom,m:metier,q:q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:prix,wa:wa,tel:tel,statut:statut,code:code,date:isAuto?"Activé pour 30 jours":date,ajouteLe:Date.now(),statutLe:Date.now()};
+ let obj={n:nom,m:metier,q:q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:prix,wa:wa,tel:tel,statut:statut,code:code,date:isAuto?"Activé pour 30 jours":date,ajouteLe:Date.now(),statutLe:Date.now(),avisVerifie:false,avisDecision:"",corrigeLe:0,avisVerrouille:false};
  if(ex){Object.assign(ex,obj);}else{pros.unshift(obj);}
  let exA=agents.find(a=>a.nom.toLowerCase()===nom.toLowerCase());
- let aobj={nom:nom,metier:metier,code:code,statut:statut,date:isAuto?"Activé pour 30 jours":date,wa:wa,tel:tel,quartier:q,prix:prix,ajouteLe:Date.now(),statutLe:Date.now()};
+ let aobj={nom:nom,metier:metier,code:code,statut:statut,date:isAuto?"Activé pour 30 jours":date,wa:wa,tel:tel,quartier:q,prix:prix,ajouteLe:Date.now(),statutLe:Date.now(),note:null,qualite:null,ponctualite:null,nbAvis:0,avisVerifie:false,avisDecision:"",corrigeLe:0,avisVerrouille:false};
  if(exA){Object.assign(exA,aobj); agents=agents.filter(a=>a!==exA); agents.unshift(exA);}else{agents.unshift(aobj);}
  qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){}
  // V22 - FIX INSCRIPTION QUI N'ARRIVE PAS EN ZONE DIRECTION :
@@ -730,7 +731,7 @@ function renouveler(){
      var iA = fbAgents.findIndex(function(x){ return x && x.nom && x.nom.toLowerCase()===_nomIns.toLowerCase(); });
      if(iP!==-1) Object.assign(fbPros[iP], _objIns); else fbPros.unshift(_objIns);
      if(iA!==-1) Object.assign(fbAgents[iA], _aobjIns); else fbAgents.unshift(_aobjIns);
-     return firebase.database().ref("casa").update({pros: fbPros, agents: fbAgents});
+     return firebase.database().ref("casa").update({pros: nettoyerPourFirebase(fbPros), agents: nettoyerPourFirebase(fbAgents)});
    }).then(function(){
      window.__inscriptionEnCours = false;
      document.getElementById("msgAgent").innerHTML = msg + "<br><br>✅ <b>Demande ENREGISTRÉE et envoyée à la Direction !</b> Attends l'activation.";
@@ -858,6 +859,70 @@ function supprimerAgentParNom(nom){
   alert("✅ "+nomSup+" supprimé.");
 }
 function supprimerAgent(i){ if(agents[i]) supprimerAgentParNom(agents[i].nom); }
+
+// V26 - FIX "update failed: values argument contains undefined in property 'casa.agents.0.avisVerifie'"
+// Cause : un vieux pro dans agents/pros a un champ avisVerifie / avisDecision / qualite = undefined
+// (cree par appliquer() qui copiait p.avisVerifie sans verifier).
+// Quand on renvoie TOUTE la liste a Firebase, Firebase refuse TOUT l'envoi a cause de ce seul champ.
+// Solution : avant chaque envoi de liste complete, on supprime toutes les cles undefined.
+// On ne supprime JAMAIS un pro, on supprime seulement la cle vide.
+function nettoyerPourFirebase(liste){
+  if(!Array.isArray(liste)) return liste;
+  return liste.map(function(obj){
+    if(!obj || typeof obj!=="object") return obj;
+    var propre={};
+    Object.keys(obj).forEach(function(k){
+      var v=obj[k];
+      if(v!==undefined) propre[k]=v;
+    });
+    return propre;
+  });
+}
+
+
+// V27 - SUPPRIMER LES PROFS QUI BLOQUENT FIREBASE
+// Un prof "qui pose probleme" = sans nom, sans metier, doublon exact,
+// ou avec des champs undefined qui font echouer l'envoi de toute la liste.
+// Cette fonction : lit Firebase, garde SEULEMENT les bons profs,
+// supprime les problematiques, nettoie les cles undefined, reecrit Firebase.
+// Elle ne touche JAMAIS aux notes corrigees des bons profs.
+function supprimerProfsQuiBloquents(){
+  if(!confirm("Supprimer les profs qui bloquent Firebase ?\n\nSeront supprimes : sans nom, sans metier, doublons exacts.\nLes BONS profs et leurs notes corrigees seront gardes.")) return;
+  try{
+    if(!window.firebase || !firebase.database) throw new Error("Firebase non connecte");
+    firebase.database().ref("casa").once("value").then(function(snap){
+      var v = snap.val() || {};
+      var norm = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
+      var fbPros = norm(v.pros), fbAgents = norm(v.agents);
+      var vusPros={}, vusAgents={}, gardesPros=[], gardesAgents=[], supprimes=0;
+      // --- Pros : garder seulement nom + metier valides, sans doublon ---
+      fbPros.forEach(function(x){
+        if(!x || !x.n || !String(x.n).trim() || !x.m || !String(x.m).trim()){ supprimes++; return; }
+        var cle = String(x.n).toLowerCase().trim();
+        if(vusPros[cle]){ supprimes++; return; }
+        vusPros[cle]=1;
+        gardesPros.push(nettoyerPourFirebase([x])[0]);
+      });
+      // --- Agents : meme regle ---
+      fbAgents.forEach(function(a){
+        if(!a || !a.nom || !String(a.nom).trim() || !a.metier || !String(a.metier).trim()){ supprimes++; return; }
+        var cle2 = String(a.nom).toLowerCase().trim();
+        if(vusAgents[cle2]){ supprimes++; return; }
+        vusAgents[cle2]=1;
+        gardesAgents.push(nettoyerPourFirebase([a])[0]);
+      });
+      // Si un nom est dans pros mais pas dans agents (ou inverse), on le garde quand meme :
+      // on ne supprime que les vraiment problematiques, pas les bons profs incomplets.
+      return firebase.database().ref("casa").update({pros: gardesPros, agents: gardesAgents}).then(function(){
+        alert("✅ Nettoyage termine.\nProfs problematiques supprimes : " + supprimes + "\nProfs gardes : " + gardesPros.length + " en pros / " + gardesAgents.length + " en agents.\n\nReessaie maintenant AJOUTER ET ACTIVER DIRECTEMENT.");
+        try{ render(); renderAgents(); }catch(e){}
+      });
+    }).catch(function(err){
+      alert("⚠️ Nettoyage non confirme : " + (err&&err.message||err));
+    });
+  }catch(e){ alert("⚠️ Erreur : " + e.message); }
+}
+
 function ajouter(){
  // V25 - FIX AJOUT DIRECTION QUI N'APPARAISSAIT NULLE PART :
  // Avant : ajouter() faisait pros.unshift() + savePros()/saveAgents()
@@ -873,7 +938,7 @@ function ajouter(){
  try{ if(window.__supprimes && window.__supprimes[n.toLowerCase()]) delete window.__supprimes[n.toLowerCase()]; }catch(e){}
  let obj={n,m,q,note:null,qualite:null,ponctualite:null,nbAvis:0,prix:p,wa,tel,statut:"active",code:"DIRECTEUR - SANS CODE",date:"Activé par Directeur",ajouteLe:Date.now(),statutLe:Date.now()};
  let exP=pros.find(x=>x.n.toLowerCase()===n.toLowerCase()); if(exP){ Object.assign(exP,obj); } else { pros.unshift(obj); }
- let exA=agents.find(x=>x.nom.toLowerCase()===n.toLowerCase()); let aobj={nom:n,metier:m,code:"DIRECTEUR - SANS CODE",statut:"active",date:"Activé par Directeur",wa,tel,quartier:q,prix:p,ajouteLe:Date.now(),statutLe:Date.now()}; if(exA){ Object.assign(exA,aobj); } else { agents.unshift(aobj); }
+ let exA=agents.find(x=>x.nom.toLowerCase()===n.toLowerCase()); let aobj={nom:n,metier:m,code:"DIRECTEUR - SANS CODE",statut:"active",date:"Activé par Directeur",wa,tel,quartier:q,prix:p,ajouteLe:Date.now(),statutLe:Date.now(),note:null,qualite:null,ponctualite:null,nbAvis:0,avisVerifie:false,avisDecision:"",corrigeLe:0,avisVerrouille:false}; if(exA){ Object.assign(exA,aobj); } else { agents.unshift(aobj); }
  qSel="Tous"; try{ let qi=document.getElementById("rechercheClient2026"); if(qi) qi.value=""; }catch(e){} render(); try{ renderAgents(); }catch(e){}
  window.__ajoutDirectionEnCours = true;
  try{
@@ -887,7 +952,7 @@ function ajouter(){
      var iA = fbAgents.findIndex(function(x){ return x && x.nom && x.nom.toLowerCase()===_nomDir.toLowerCase(); });
      if(iP!==-1) Object.assign(fbPros[iP], _objDir); else fbPros.unshift(_objDir);
      if(iA!==-1) Object.assign(fbAgents[iA], _aobjDir); else fbAgents.unshift(_aobjDir);
-     return firebase.database().ref("casa").update({pros: fbPros, agents: fbAgents});
+     return firebase.database().ref("casa").update({pros: nettoyerPourFirebase(fbPros), agents: nettoyerPourFirebase(fbAgents)});
    }).then(function(){
      window.__ajoutDirectionEnCours = false;
      alert("✅ Professionnel ajouté et activé directement ! Il apparaît maintenant en Zone Direction ET en Zone Client.");
@@ -1132,8 +1197,8 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
       // Avant : agents -> pros recréé à note:5, nbAvis:0, donc l'ancien avis revenait
       // et, au prochain envoi, il écrasait la correction dans Firebase.
       // Maintenant : on copie TOUTES les notes depuis la liste source.
-      pros.forEach(function(p){ if(!agents.some(function(a){return a.nom && p.n && a.nom.toLowerCase()===p.n.toLowerCase();})) agents.push({nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix,qualite:p.qualite,ponctualite:p.ponctualite,nbAvis:p.nbAvis,note:p.note,avisVerifie:p.avisVerifie,avisDecision:p.avisDecision,corrigeLe:p.corrigeLe||0,avisVerrouille:p.avisVerrouille||false}); });
-      agents.forEach(function(a){ if(!pros.some(function(p){return p.n && a.nom && p.n.toLowerCase()===a.nom.toLowerCase();})) pros.push({n:a.nom,m:a.metier,q:a.quartier||"Maarif",prix:a.prix,wa:a.wa,tel:a.tel,statut:a.statut,code:a.code,date:a.date,note:(a.note!=null?a.note:((a.qualite!=null&&a.ponctualite!=null)?(a.qualite+a.ponctualite)/2:null)),qualite:(a.qualite!=null?a.qualite:null),ponctualite:(a.ponctualite!=null?a.ponctualite:null),nbAvis:(a.nbAvis!=null?a.nbAvis:0),avisVerifie:a.avisVerifie||false,avisDecision:a.avisDecision||"",corrigeLe:a.corrigeLe||0,avisVerrouille:a.avisVerrouille||false}); });
+      pros.forEach(function(p){ if(!agents.some(function(a){return a.nom && p.n && a.nom.toLowerCase()===p.n.toLowerCase();})) agents.push({nom:p.n,metier:p.m,code:p.code,statut:p.statut,date:p.date,wa:p.wa,tel:p.tel,quartier:p.q,prix:p.prix,qualite:p.qualite,ponctualite:p.ponctualite,nbAvis:p.nbAvis,note:p.note,avisVerifie:!!p.avisVerifie,avisDecision:p.avisDecision||"",corrigeLe:p.corrigeLe||0,avisVerrouille:!!p.avisVerrouille}); });
+      agents.forEach(function(a){ if(!pros.some(function(p){return p.n && a.nom && p.n.toLowerCase()===a.nom.toLowerCase();})) pros.push({n:a.nom,m:a.metier,q:a.quartier||"Maarif",prix:a.prix,wa:a.wa,tel:a.tel,statut:a.statut,code:a.code,date:a.date,note:(a.note!=null?a.note:((a.qualite!=null&&a.ponctualite!=null)?(a.qualite+a.ponctualite)/2:null)),qualite:(a.qualite!=null?a.qualite:null),ponctualite:(a.ponctualite!=null?a.ponctualite:null),nbAvis:(a.nbAvis!=null?a.nbAvis:0),avisVerifie:!!a.avisVerifie,avisDecision:a.avisDecision||"",corrigeLe:a.corrigeLe||0,avisVerrouille:!!a.avisVerrouille}); });
       try{ render(); }catch(e){}
       try{ if(typeof renderAgents==="function") renderAgents(); }catch(e){}
     }
