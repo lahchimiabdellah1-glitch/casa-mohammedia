@@ -173,6 +173,39 @@ function saveQuartiers(){localStorage.setItem("quartiers_casa",JSON.stringify(qu
 function cleanNum(n){return (n||"").replace(/\s+/g,"").replace(/^\+212/,"").replace(/^212/,"").replace(/^0/,"");}
 function waLink(wa,nom,metier){return "https://wa.me/212"+cleanNum(wa||"701295878")+"?text="+encodeURIComponent("Bonjour "+nom+", je veux "+metier);}
 function telLink(tel){return "tel:+212"+cleanNum(tel||"701295878");}
+/* AJOUT CLICS SEULEMENT - ne touche a rien d'autre */
+function enregistrerClicParIndex(pi, typeClic){
+  try{
+    var pp = pros[pi];
+    if(!pp) return true;
+    var numClient = prompt("Votre numero (optionnel, laissez vide si vous voulez) :");
+    if(!numClient || !numClient.trim()){ numClient = "Non donne"; } else { numClient = numClient.trim(); }
+    var now = new Date().toLocaleString('fr-MA');
+    var entree = { numero: numClient, type: typeClic, date: now };
+    pp.clics = (pp.clics||0)+1;
+    pp.clientsClics = pp.clientsClics || [];
+    pp.clientsClics.unshift(entree);
+    if(numClient !== "Non donne") pp.dernierClient = numClient;
+    pp.dernierClic = now;
+    var aa = agents.find(function(x){ return x.nom===pp.n; });
+    if(aa){ aa.clics = (aa.clics||0)+1; aa.clientsClics = aa.clientsClics || []; aa.clientsClics.unshift(entree); if(numClient !== "Non donne") aa.dernierClient = numClient; aa.dernierClic = now; }
+    try{ savePros(); }catch(e){}
+    try{ saveAgents(); }catch(e){}
+    try{ if(typeof envoyerFirebase==='function') envoyerFirebase(); }catch(e){}
+    setTimeout(function(){ try{ renderAgents(); }catch(e){} }, 800);
+    return true;
+  }catch(e){ return true; }
+}
+function texteClics(obj){
+  var n = obj.clics||0;
+  var dernier = obj.dernierClient ? ("Dernier client : <b>"+obj.dernierClient+"</b>") : "Aucun client pour le moment";
+  var liste = "";
+  if(obj.clientsClics && obj.clientsClics.length){
+    liste = "<div style='margin-top:6px;line-height:1.6'>" + obj.clientsClics.slice(0,10).map(function(c){ return c.numero+" - "+c.type+" - "+c.date; }).join("<br>") + "</div>";
+  }
+  return "<div style='background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px;margin-top:8px'><b>Nombre de clics / appels : "+n+"</b><br><span class='small'>"+dernier+"</span>"+liste+"</div>";
+}
+
 let deferredPrompt=null; window.addEventListener("beforeinstallprompt",(e)=>{e.preventDefault(); deferredPrompt=e; let b=document.getElementById("btnInstall"); if(b) b.textContent="📲 Installer l'application - Cliquez ici";});
 function installerApp(){ if(deferredPrompt){deferredPrompt.prompt(); deferredPrompt.userChoice.then((r)=>{document.getElementById("msgInstall").textContent = r.outcome==="accepted" ? "✅ Application installée ! Cherchez l'icône Casa-Mohammedia sur votre écran d'accueil." : "Vous pouvez aussi l'installer plus tard depuis le menu de votre navigateur."; deferredPrompt=null;});} else {document.getElementById("msgInstall").textContent="Sur iPhone : Partager ⬆️ → Sur l'écran d'accueil. Sur Android : menu ⋮ → Installer l'application / Ajouter à l'écran d'accueil.";}}
 function quitterApp(){ if(confirm("Voulez-vous vraiment quitter Casa-Mohammedia Services ?")){ verrouillerTout(); try{window.open("","_self"); window.close();}catch(e){} setTimeout(()=>{ document.body.innerHTML='<div style="font-family:sans-serif;text-align:center;padding:60px 20px"><h1>Casa-Mohammedia Services</h1><p style="font-size:18px">Merci, à bientôt ! 👋</p><p>Vous avez quitté l\'application. Vous pouvez fermer cet onglet.</p><button onclick="window.close()" style="padding:12px 20px;border-radius:10px;background:#111827;color:#fff;border:none;font-weight:800;cursor:pointer">Fermer l\'onglet</button></div>'; },300); } }
@@ -673,7 +706,7 @@ function render(){
  let q=(document.getElementById("rechercheClient2026")?.value||"").toLowerCase();
  // SEULS les Activés s'affichent en Zone Client
  let list=pros.filter(p=>p.statut==="active"&&(qSel==="Tous"||p.q===qSel)&&((p.n+p.m+p.q).toLowerCase().includes(q)));
- document.getElementById("liste").innerHTML=list.map(p=>{let pi=pros.indexOf(p); let hasAvis=(p.nbAvis||0)>0 || p.avisVerrouille; let q=(hasAvis ? (p.qualite!=null?p.qualite:(p.note||0)) : 0); let pon=(hasAvis ? (p.ponctualite!=null?p.ponctualite:(p.note||0)) : 0); let txtQ=hasAvis ? (starsHTML(q)+" "+Number(q).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let txtP=hasAvis ? (starsHTML(pon)+" "+Number(pon).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let deja=aDejaVote(p.n); let verrouille=p.avisVerrouille; return `<div class="card"><b>${p.n}</b> - ${p.m} - ${p.q}<br><div id="top-${pi}" style="margin:8px 0;font-size:15px;line-height:1.8">✨ Qualité de service : <b>${txtQ}</b><br>⏰ Ponctualité : <b>${txtP}</b> <span class="small">(${p.nbAvis||0} avis) ${p.avisVerifie ? '✅ Vérifié par la Direction' : ''}</span></div>À partir de ${p.prix} DH<br>${verrouille?`<div style="background:#fef3c7;border:2px solid #f59e0b;padding:10px;border-radius:10px;margin-top:8px;font-weight:700">🔒 Note corrigée par la Direction : ${Number(q).toFixed(1)}/5 | ${Number(pon).toFixed(1)}/5. Impossible de modifier - Débloqué après 24h.</div>`:(deja?`<button type="button" disabled style="background:#dc2626;color:#fff;width:100%;padding:14px;border-radius:12px;margin-top:6px;font-size:16px;font-weight:700;opacity:0.9">Activation est bloqué - Débloqué après 24h</button>`:`<div class="rate-box"><b>⭐ Noter ce professionnel</b><br><label>1) Qualité de service :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-qualite" data-val="${i}" onclick="choisirEtoile(${pi},'qualite',${i})">⭐ ${i}</button>`).join('')}</div><label>2) Ponctualité :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-ponctualite" data-val="${i}" onclick="choisirEtoile(${pi},'ponctualite',${i})">⭐ ${i}</button>`).join('')}</div><div id="choix-${pi}" style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;font-weight:700">Tu as choisi : ✨ Qualité = — | ⏰ Ponctualité = —</div><button type="button" onclick="validerAvis(${pi})" style="background:#16a34a;color:#fff;width:100%;padding:14px;border-radius:12px;font-size:16px">✅ VALIDER MON AVIS</button><span class="small">🔒 1 seul avis par téléphone. Choisis les 2 notes, puis VALIDER. 1 = très mauvais, 5 = excellent.</span></div>`)}<div class="small" style="margin-top:8px">📞 Tél : <b>${p.tel||'—'}</b> &nbsp;|&nbsp; 💬 WhatsApp : <b>${p.wa||'—'}</b></div><div class="row2"><a class="wa" href="${waLink(p.wa,p.n,p.m)}" target="_blank" rel="noopener">💬 WhatsApp</a><a class="btn-call" href="${telLink(p.tel)}">📞 Appeler</a></div></div>`}).join("")||"<div class='card'>Aucun professionnel activé pour ce filtre.</div>";
+ document.getElementById("liste").innerHTML=list.map(p=>{let pi=pros.indexOf(p); let hasAvis=(p.nbAvis||0)>0 || p.avisVerrouille; let q=(hasAvis ? (p.qualite!=null?p.qualite:(p.note||0)) : 0); let pon=(hasAvis ? (p.ponctualite!=null?p.ponctualite:(p.note||0)) : 0); let txtQ=hasAvis ? (starsHTML(q)+" "+Number(q).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let txtP=hasAvis ? (starsHTML(pon)+" "+Number(pon).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let deja=aDejaVote(p.n); let verrouille=p.avisVerrouille; return `<div class="card"><b>${p.n}</b> - ${p.m} - ${p.q}<br><div id="top-${pi}" style="margin:8px 0;font-size:15px;line-height:1.8">✨ Qualité de service : <b>${txtQ}</b><br>⏰ Ponctualité : <b>${txtP}</b> <span class="small">(${p.nbAvis||0} avis) ${p.avisVerifie ? '✅ Vérifié par la Direction' : ''}</span></div>À partir de ${p.prix} DH<br>${verrouille?`<div style="background:#fef3c7;border:2px solid #f59e0b;padding:10px;border-radius:10px;margin-top:8px;font-weight:700">🔒 Note corrigée par la Direction : ${Number(q).toFixed(1)}/5 | ${Number(pon).toFixed(1)}/5. Impossible de modifier - Débloqué après 24h.</div>`:(deja?`<button type="button" disabled style="background:#dc2626;color:#fff;width:100%;padding:14px;border-radius:12px;margin-top:6px;font-size:16px;font-weight:700;opacity:0.9">Activation est bloqué - Débloqué après 24h</button>`:`<div class="rate-box"><b>⭐ Noter ce professionnel</b><br><label>1) Qualité de service :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-qualite" data-val="${i}" onclick="choisirEtoile(${pi},'qualite',${i})">⭐ ${i}</button>`).join('')}</div><label>2) Ponctualité :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-ponctualite" data-val="${i}" onclick="choisirEtoile(${pi},'ponctualite',${i})">⭐ ${i}</button>`).join('')}</div><div id="choix-${pi}" style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;font-weight:700">Tu as choisi : ✨ Qualité = — | ⏰ Ponctualité = —</div><button type="button" onclick="validerAvis(${pi})" style="background:#16a34a;color:#fff;width:100%;padding:14px;border-radius:12px;font-size:16px">✅ VALIDER MON AVIS</button><span class="small">🔒 1 seul avis par téléphone. Choisis les 2 notes, puis VALIDER. 1 = très mauvais, 5 = excellent.</span></div>`)}<div class="small" style="margin-top:8px">📞 Tél : <b>${p.tel||'—'}</b> &nbsp;|&nbsp; 💬 WhatsApp : <b>${p.wa||'—'}</b></div><div class="row2"><a class="wa" href="${waLink(p.wa,p.n,p.m)}" target="_blank" rel="noopener" onclick="enregistrerClicParIndex(${pi},'WhatsApp')">💬 WhatsApp</a><a class="btn-call" href="${telLink(p.tel)}" onclick="enregistrerClicParIndex(${pi},'Appel')">📞 Appeler</a></div></div>`}).join("")||"<div class='card'>Aucun professionnel activé pour ce filtre.</div>";
  // ZONE PRO : MÊME LISTE QUE CLIENT + DIRECTION, SANS FILTRE - pour voir le changement au même moment
  let elPros=document.getElementById("listePros");
  if(elPros){
@@ -765,7 +798,7 @@ function renderAgents(){
   let hasAvisD = proLie ? (((proLie.nbAvis||0)>0) || !!proLie.avisVerrouille) : false; let qDir = proLie ? (hasAvisD ? (proLie.qualite!=null?proLie.qualite:(proLie.note||0)) : 0) : 0; let txtQDir = hasAvisD ? (starsHTML(qDir)+" "+Number(qDir).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté";
   let ponDir = proLie ? (hasAvisD ? (proLie.ponctualite!=null?proLie.ponctualite:(proLie.note||0)) : 0) : 0; let txtPDir = hasAvisD ? (starsHTML(ponDir)+" "+Number(ponDir).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté";
   let nbDir = proLie ? (proLie.nbAvis||0) : 0;
-  return `<div class="agent ${cls}"><b>${a.nom}</b> - ${a.metier} - ${a.quartier||""}<br><div style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;line-height:1.8">⭐ <b>ÉTOILES - MÊME NOTE QUE ZONE CLIENT (synchronisé) :</b><br>✨ Qualité : <b>${txtQDir}</b><br>⏰ Ponctualité : <b>${txtPDir}</b><br>📝 Nombre d'avis : <b>${nbDir} avis</b> ${nbDir>=5&&Number(qDir)>=4.9?'<br><span style="color:#dc2626;font-weight:800">⚠️ SUSPECT : beaucoup d’avis parfaits, à vérifier !</span>':''}</div><br><span class="small">Code Cash Plus : <b style="font-size:17px;color:#dc2626">${a.code||"—"}</b> <span style="color:#64748b">(visible seulement en Zone Direction - à vérifier dans ton appli Cash Plus)</span> ${isDup?'<span style="color:#dc2626;font-weight:800">⚠️ CODE DUPLIQUÉ - À VÉRIFIER</span>':""} | ${a.date||""}</span><br><span class="small">💬 WhatsApp : ${a.wa||"—"} | 📞 Tél : ${a.tel||"—"}</span><br><b>${statutTxt}</b><div class="btnrow">
+  return `<div class="agent ${cls}"><b>${a.nom}</b> - ${a.metier} - ${a.quartier||""}<br><div style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;line-height:1.8">⭐ <b>ÉTOILES - MÊME NOTE QUE ZONE CLIENT (synchronisé) :</b><br>✨ Qualité : <b>${txtQDir}</b><br>⏰ Ponctualité : <b>${txtPDir}</b><br>📝 Nombre d'avis : <b>${nbDir} avis</b> ${nbDir>=5&&Number(qDir)>=4.9?'<br><span style="color:#dc2626;font-weight:800">⚠️ SUSPECT : beaucoup d’avis parfaits, à vérifier !</span>':''}</div><br><span class="small">Code Cash Plus : <b style="font-size:17px;color:#dc2626">${a.code||"—"}</b> <span style="color:#64748b">(visible seulement en Zone Direction - à vérifier dans ton appli Cash Plus)</span> ${isDup?'<span style="color:#dc2626;font-weight:800">⚠️ CODE DUPLIQUÉ - À VÉRIFIER</span>':""} | ${a.date||""}</span><br><span class="small">💬 WhatsApp : ${a.wa||"—"} | 📞 Tél : ${a.tel||"—"}</span>${texteClics(a)}<br><b>${statutTxt}</b><div class="btnrow">
   <button class="btn-act" onclick="setStatut(${realIdx},'active')">✅ Activer</button>
   <button class="btn-att" onclick="setStatut(${realIdx},'attente')">⏸️ En attente</button>
   <button class="btn-non" onclick="setStatut(${realIdx},'non')">🔴 Non renouvelé</button>
@@ -845,7 +878,27 @@ function reparerSync(){
  // Si pros est vide mais agents ne l'est pas, on a déjà réparé. Si les 2 sont vides, on remet les démos.
  saveAgents(); savePros(); render(); alert("Synchronisation faite ! Les professionnels Activés doivent maintenant apparaître dans la Zone Client. Clique sur 'Tous' en haut de la Zone Client.");
 }
-function marquerSupprime(nom){ try{ if(window.__supprimes) window.__supprimes[String(nom).toLowerCase()] = Date.now(); }catch(e){} }
+/* FIX SUPPRIMER SEULEMENT : la suppression doit survivre au refresh et aux autres onglets/telephones */
+function lireSupprimesPersistants(){ try{ var s = JSON.parse(localStorage.getItem("supprimes_casa")||"{}"); return s; }catch(e){ return {}; } }
+function ecrireSupprimePersistant(nom){
+  try{
+    var s = lireSupprimesPersistants();
+    s[String(nom).toLowerCase()] = Date.now();
+    localStorage.setItem("supprimes_casa", JSON.stringify(s));
+    window.__supprimes = window.__supprimes || {};
+    window.__supprimes[String(nom).toLowerCase()] = Date.now();
+    try{ if(window.firebase && firebase.database){ firebase.database().ref("casa/supprimes").update({[String(nom).toLowerCase()]: Date.now()}); } }catch(e){}
+  }catch(e){}
+}
+function fusionnerSupprimesPersistants(){
+  try{
+    var s = lireSupprimesPersistants();
+    window.__supprimes = window.__supprimes || {};
+    Object.keys(s).forEach(function(k){ if(!window.__supprimes[k] || window.__supprimes[k] < s[k]) window.__supprimes[k] = s[k]; });
+  }catch(e){}
+}
+fusionnerSupprimesPersistants();
+function marquerSupprime(nom){ try{ ecrireSupprimePersistant(nom); }catch(e){ try{ if(window.__supprimes) window.__supprimes[String(nom).toLowerCase()] = Date.now(); }catch(e2){} } }
 function supprimerAgentParNom(nom){
   var idx=agents.findIndex(function(a){return a.nom.toLowerCase()===String(nom).toLowerCase();});
   if(idx===-1) return alert("Professionnel introuvable, liste déjà à jour.");
@@ -974,7 +1027,7 @@ function supprimerProfDefinitifParIndex(i){
         var norm = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
         var fbPros = norm(v.pros).filter(function(x){ return !(x && x.n && x.n.toLowerCase()===String(nomSup).toLowerCase()); });
         var fbAgents = norm(v.agents).filter(function(a){ return !(a && a.nom && a.nom.toLowerCase()===String(nomSup).toLowerCase()); });
-        return firebase.database().ref("casa").update({pros: nettoyerPourFirebase(fbPros), agents: nettoyerPourFirebase(fbAgents)});
+        var _updSup = {}; _updSup['supprimes/'+String(nomSup).toLowerCase()] = Date.now(); _updSup['pros'] = nettoyerPourFirebase(fbPros); _updSup['agents'] = nettoyerPourFirebase(fbAgents); return firebase.database().ref("casa").update(_updSup);
       }).then(function(){
         window.__suppressionEnCours = false;
         alert("✅ " + nomSup + " supprime en Zone Direction ET en Zone Client, partout.");
@@ -1150,11 +1203,15 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
     // Une vieille fenêtre ne peut plus écraser une correction récente. Les suppressions passent
     // par une liste "supprimes" horodatée, pour ne pas ressusciter un pro supprimé lors de la fusion.
     window.__supprimes = window.__supprimes || {};
-    window.__pushEnCours = false;
+    window.__pushEnCours
+     /* FIX SUPPRIMER : charger les suppressions depuis Firebase pour les autres telephones */
+     try{ setTimeout(function(){ if(window.firebase && firebase.database){ firebase.database().ref('casa/supprimes').once('value').then(function(snap){ var v=snap.val()||{}; window.__supprimes = window.__supprimes || {}; Object.keys(v).forEach(function(k){ if(!window.__supprimes[k] || window.__supprimes[k] < v[k]) window.__supprimes[k]=v[k]; }); try{ localStorage.setItem('supprimes_casa', JSON.stringify(window.__supprimes)); }catch(e){} }); } }, 1500); }catch(e){}
+     window.__pushEnCours = false;
     window.__pushRedemander = false;
     function tsPro(x){ return Math.max(x.corrigeLe||0, x.statutLe||0, x.ajouteLe||0); }
     function fusionnerListes(fbListe, localListe, cleNom){
       var parNom = {};
+       try{ fusionnerSupprimesPersistants(); }catch(e){}
       (fbListe||[]).forEach(function(x){ if(x && x[cleNom]) parNom[String(x[cleNom]).toLowerCase()] = Object.assign({}, x); });
       (localListe||[]).forEach(function(lx){
         if(!lx || !lx[cleNom]) return;
