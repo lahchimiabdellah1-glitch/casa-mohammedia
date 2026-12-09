@@ -174,6 +174,69 @@ function cleanNum(n){return (n||"").replace(/\s+/g,"").replace(/^\+212/,"").repl
 function waLink(wa,nom,metier){return "https://wa.me/212"+cleanNum(wa||"701295878")+"?text="+encodeURIComponent("Bonjour "+nom+", je veux "+metier);}
 function telLink(tel){return "tel:+212"+cleanNum(tel||"701295878");}
 /* AJOUT CLICS SEULEMENT - ne touche a rien d'autre */
+function enregistrerClicWhatsApp(pi){
+  /* FIX WHATSAPP POPUP BLOQUE : on NE fait PAS prompt() avant d'ouvrir WhatsApp.
+     Avant : prompt() coupait le geste du clic, le navigateur bloquait l'ouverture WhatsApp.
+     Maintenant : 1) on enregistre le clic tout de suite, 2) WhatsApp s'ouvre, 3) on demande le numero APRES. */
+  try{
+    var pp = pros[pi];
+    if(!pp) return true;
+    var now = new Date().toLocaleString('fr-MA');
+    var entree = { numero: "Non donne", type: "WhatsApp", date: now };
+    pp.clics = (pp.clics||0)+1;
+    pp.clientsClics = pp.clientsClics || [];
+    pp.clientsClics.unshift(entree);
+    pp.clientsClics = pp.clientsClics.slice(0,50);
+    pp.dernierClic = now; pp.clicLe = Date.now();
+    var aa = agents.find(function(x){ return x.nom && pp.n && x.nom.toLowerCase()===pp.n.toLowerCase(); });
+    if(aa){ aa.clics = (aa.clics||0)+1; aa.clientsClics = aa.clientsClics || []; aa.clientsClics.unshift(entree); aa.clientsClics = aa.clientsClics.slice(0,50); aa.dernierClic = now; aa.clicLe = pp.clicLe; }
+    /* Ecrire le clic tout de suite dans Firebase */
+    try{
+      if(window.firebase && firebase.database){
+        var _nomW = pp.n, _patchW = {clics: pp.clics, clientsClics: pp.clientsClics, dernierClic: now, clicLe: pp.clicLe};
+        if(pp.dernierClient) _patchW.dernierClient = pp.dernierClient;
+        firebase.database().ref("casa").once("value").then(function(snap){
+          var v = snap.val() || {};
+          var norm = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
+          var fbPros = norm(v.pros), fbAgents = norm(v.agents);
+          var iP = fbPros.findIndex(function(x){ return x && x.n && x.n.toLowerCase()===String(_nomW).toLowerCase(); });
+          var iA = fbAgents.findIndex(function(a){ return a && a.nom && a.nom.toLowerCase()===String(_nomW).toLowerCase(); });
+          if(iP!==-1 && (fbPros[iP].clics||0) > _patchW.clics){ _patchW.clics = fbPros[iP].clics; _patchW.clientsClics = (fbPros[iP].clientsClics||[]).concat(_patchW.clientsClics).slice(0,50); }
+          var promesses = [];
+          if(iP!==-1) promesses.push(firebase.database().ref("casa/pros/"+iP).update(_patchW));
+          if(iA!==-1) promesses.push(firebase.database().ref("casa/agents/"+iA).update(_patchW));
+          return Promise.all(promesses);
+        }).catch(function(e){});
+      }
+    }catch(e){}
+    /* Demander le numero APRES que WhatsApp soit ouvert (dans l'onglet d'origine) */
+    setTimeout(function(){
+      try{
+        var numClient = prompt("Votre numero pour WhatsApp (optionnel, laissez vide si vous voulez) :");
+        if(!numClient || !numClient.trim()) return;
+        numClient = numClient.trim();
+        pp.dernierClient = numClient;
+        if(pp.clientsClics && pp.clientsClics[0]) pp.clientsClics[0].numero = numClient;
+        if(aa){ aa.dernierClient = numClient; if(aa.clientsClics && aa.clientsClics[0]) aa.clientsClics[0].numero = numClient; }
+        if(window.firebase && firebase.database){
+          var _nomW2 = pp.n, _patchW2 = {clientsClics: pp.clientsClics, dernierClient: numClient, clicLe: pp.clicLe};
+          firebase.database().ref("casa").once("value").then(function(snap2){
+            var v2 = snap2.val() || {};
+            var norm2 = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
+            var fbPros2 = norm2(v2.pros), fbAgents2 = norm2(v2.agents);
+            var iP2 = fbPros2.findIndex(function(x){ return x && x.n && x.n.toLowerCase()===String(_nomW2).toLowerCase(); });
+            var iA2 = fbAgents2.findIndex(function(a){ return a && a.nom && a.nom.toLowerCase()===String(_nomW2).toLowerCase(); });
+            var prom2 = [];
+            if(iP2!==-1) prom2.push(firebase.database().ref("casa/pros/"+iP2).update(_patchW2));
+            if(iA2!==-1) prom2.push(firebase.database().ref("casa/agents/"+iA2).update(_patchW2));
+            return Promise.all(prom2);
+          }).catch(function(e){});
+        }
+      }catch(e){}
+    }, 800);
+    return true;
+  }catch(e){ return true; }
+}
 function enregistrerClicParIndex(pi, typeClic){
   try{
     var pp = pros[pi];
@@ -724,7 +787,7 @@ function render(){
  let q=(document.getElementById("rechercheClient2026")?.value||"").toLowerCase();
  // SEULS les Activés s'affichent en Zone Client
  let list=pros.filter(p=>p.statut==="active"&&(qSel==="Tous"||p.q===qSel)&&((p.n+p.m+p.q).toLowerCase().includes(q)));
- document.getElementById("liste").innerHTML=list.map(p=>{let pi=pros.indexOf(p); let hasAvis=(p.nbAvis||0)>0 || p.avisVerrouille; let q=(hasAvis ? (p.qualite!=null?p.qualite:(p.note||0)) : 0); let pon=(hasAvis ? (p.ponctualite!=null?p.ponctualite:(p.note||0)) : 0); let txtQ=hasAvis ? (starsHTML(q)+" "+Number(q).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let txtP=hasAvis ? (starsHTML(pon)+" "+Number(pon).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let deja=aDejaVote(p.n); let verrouille=p.avisVerrouille; return `<div class="card"><b>${p.n}</b> - ${p.m} - ${p.q}<br><div id="top-${pi}" style="margin:8px 0;font-size:15px;line-height:1.8">✨ Qualité de service : <b>${txtQ}</b><br>⏰ Ponctualité : <b>${txtP}</b> <span class="small">(${p.nbAvis||0} avis) ${p.avisVerifie ? '✅ Vérifié par la Direction' : ''}</span></div>À partir de ${p.prix} DH<br>${verrouille?`<div style="background:#fef3c7;border:2px solid #f59e0b;padding:10px;border-radius:10px;margin-top:8px;font-weight:700">🔒 Note corrigée par la Direction : ${Number(q).toFixed(1)}/5 | ${Number(pon).toFixed(1)}/5. Impossible de modifier - Débloqué après 24h.</div>`:(deja?`<button type="button" disabled style="background:#dc2626;color:#fff;width:100%;padding:14px;border-radius:12px;margin-top:6px;font-size:16px;font-weight:700;opacity:0.9">Activation est bloqué - Débloqué après 24h</button>`:`<div class="rate-box"><b>⭐ Noter ce professionnel</b><br><label>1) Qualité de service :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-qualite" data-val="${i}" onclick="choisirEtoile(${pi},'qualite',${i})">⭐ ${i}</button>`).join('')}</div><label>2) Ponctualité :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-ponctualite" data-val="${i}" onclick="choisirEtoile(${pi},'ponctualite',${i})">⭐ ${i}</button>`).join('')}</div><div id="choix-${pi}" style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;font-weight:700">Tu as choisi : ✨ Qualité = — | ⏰ Ponctualité = —</div><button type="button" onclick="validerAvis(${pi})" style="background:#16a34a;color:#fff;width:100%;padding:14px;border-radius:12px;font-size:16px">✅ VALIDER MON AVIS</button><span class="small">🔒 1 seul avis par téléphone. Choisis les 2 notes, puis VALIDER. 1 = très mauvais, 5 = excellent.</span></div>`)}<div class="small" style="margin-top:8px">📞 Tél : <b>${p.tel||'—'}</b> &nbsp;|&nbsp; 💬 WhatsApp : <b>${p.wa||'—'}</b></div><div class="row2"><a class="wa" href="${waLink(p.wa,p.n,p.m)}" target="_blank" rel="noopener" onclick="enregistrerClicParIndex(${pi},'WhatsApp')">💬 WhatsApp</a><a class="btn-call" href="${telLink(p.tel)}" onclick="enregistrerClicParIndex(${pi},'Appel')">📞 Appeler</a></div></div>`}).join("")||"<div class='card'>Aucun professionnel activé pour ce filtre.</div>";
+ document.getElementById("liste").innerHTML=list.map(p=>{let pi=pros.indexOf(p); let hasAvis=(p.nbAvis||0)>0 || p.avisVerrouille; let q=(hasAvis ? (p.qualite!=null?p.qualite:(p.note||0)) : 0); let pon=(hasAvis ? (p.ponctualite!=null?p.ponctualite:(p.note||0)) : 0); let txtQ=hasAvis ? (starsHTML(q)+" "+Number(q).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let txtP=hasAvis ? (starsHTML(pon)+" "+Number(pon).toFixed(1)+"/5") : "☆☆☆☆☆ Pas encore noté"; let deja=aDejaVote(p.n); let verrouille=p.avisVerrouille; return `<div class="card"><b>${p.n}</b> - ${p.m} - ${p.q}<br><div id="top-${pi}" style="margin:8px 0;font-size:15px;line-height:1.8">✨ Qualité de service : <b>${txtQ}</b><br>⏰ Ponctualité : <b>${txtP}</b> <span class="small">(${p.nbAvis||0} avis) ${p.avisVerifie ? '✅ Vérifié par la Direction' : ''}</span></div>À partir de ${p.prix} DH<br>${verrouille?`<div style="background:#fef3c7;border:2px solid #f59e0b;padding:10px;border-radius:10px;margin-top:8px;font-weight:700">🔒 Note corrigée par la Direction : ${Number(q).toFixed(1)}/5 | ${Number(pon).toFixed(1)}/5. Impossible de modifier - Débloqué après 24h.</div>`:(deja?`<button type="button" disabled style="background:#dc2626;color:#fff;width:100%;padding:14px;border-radius:12px;margin-top:6px;font-size:16px;font-weight:700;opacity:0.9">Activation est bloqué - Débloqué après 24h</button>`:`<div class="rate-box"><b>⭐ Noter ce professionnel</b><br><label>1) Qualité de service :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-qualite" data-val="${i}" onclick="choisirEtoile(${pi},'qualite',${i})">⭐ ${i}</button>`).join('')}</div><label>2) Ponctualité :</label><div class="stars">${[1,2,3,4,5].map(i=>`<button type="button" data-choix="${pi}-ponctualite" data-val="${i}" onclick="choisirEtoile(${pi},'ponctualite',${i})">⭐ ${i}</button>`).join('')}</div><div id="choix-${pi}" style="background:#fff;padding:8px;border-radius:8px;margin:6px 0;font-weight:700">Tu as choisi : ✨ Qualité = — | ⏰ Ponctualité = —</div><button type="button" onclick="validerAvis(${pi})" style="background:#16a34a;color:#fff;width:100%;padding:14px;border-radius:12px;font-size:16px">✅ VALIDER MON AVIS</button><span class="small">🔒 1 seul avis par téléphone. Choisis les 2 notes, puis VALIDER. 1 = très mauvais, 5 = excellent.</span></div>`)}<div class="small" style="margin-top:8px">📞 Tél : <b>${p.tel||'—'}</b> &nbsp;|&nbsp; 💬 WhatsApp : <b>${p.wa||'—'}</b></div><div class="row2"><a class="wa" href="${waLink(p.wa,p.n,p.m)}" target="_blank" rel="noopener" onclick="enregistrerClicWhatsApp(${pi})">💬 WhatsApp</a><a class="btn-call" href="${telLink(p.tel)}" onclick="enregistrerClicParIndex(${pi},'Appel')">📞 Appeler</a></div></div>`}).join("")||"<div class='card'>Aucun professionnel activé pour ce filtre.</div>";
  // ZONE PRO : MÊME LISTE QUE CLIENT + DIRECTION, SANS FILTRE - pour voir le changement au même moment
  let elPros=document.getElementById("listePros");
  if(elPros){
