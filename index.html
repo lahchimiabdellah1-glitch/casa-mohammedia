@@ -185,14 +185,32 @@ function enregistrerClicParIndex(pi, typeClic){
     pp.clics = (pp.clics||0)+1;
     pp.clientsClics = pp.clientsClics || [];
     pp.clientsClics.unshift(entree);
+    pp.clientsClics = pp.clientsClics.slice(0,50);
     if(numClient !== "Non donne") pp.dernierClient = numClient;
     pp.dernierClic = now;
-    var aa = agents.find(function(x){ return x.nom===pp.n; });
-    if(aa){ aa.clics = (aa.clics||0)+1; aa.clientsClics = aa.clientsClics || []; aa.clientsClics.unshift(entree); if(numClient !== "Non donne") aa.dernierClient = numClient; aa.dernierClic = now; }
-    try{ savePros(); }catch(e){}
-    try{ saveAgents(); }catch(e){}
-    try{ if(typeof envoyerFirebase==='function') envoyerFirebase(); }catch(e){}
-    setTimeout(function(){ try{ renderAgents(); }catch(e){} }, 800);
+    pp.clicLe = Date.now();
+    var aa = agents.find(function(x){ return x.nom && pp.n && x.nom.toLowerCase()===pp.n.toLowerCase(); });
+    if(aa){ aa.clics = (aa.clics||0)+1; aa.clientsClics = aa.clientsClics || []; aa.clientsClics.unshift(entree); aa.clientsClics = aa.clientsClics.slice(0,50); if(numClient !== "Non donne") aa.dernierClient = numClient; aa.dernierClic = now; aa.clicLe = pp.clicLe; }
+    /* FIX CLICS : ecrire DIRECTEMENT ce seul pro dans Firebase (comme la correction de note).
+       Avant : savePros()/saveAgents() sont VIDES, donc le clic restait seulement dans l'onglet
+       et disparaissait des que Zone Direction relisait Firebase. */
+    try{
+      if(window.firebase && firebase.database){
+        var _nomClic = pp.n, _patchClic = {clics: pp.clics, clientsClics: pp.clientsClics, dernierClient: pp.dernierClient||"", dernierClic: now, clicLe: pp.clicLe};
+        firebase.database().ref("casa").once("value").then(function(snap){
+          var v = snap.val() || {};
+          var norm = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
+          var fbPros = norm(v.pros), fbAgents = norm(v.agents);
+          var iP = fbPros.findIndex(function(x){ return x && x.n && x.n.toLowerCase()===String(_nomClic).toLowerCase(); });
+          var iA = fbAgents.findIndex(function(a){ return a && a.nom && a.nom.toLowerCase()===String(_nomClic).toLowerCase(); });
+          if(iP!==-1 && (fbPros[iP].clics||0) > _patchClic.clics){ _patchClic.clics = fbPros[iP].clics; _patchClic.clientsClics = (fbPros[iP].clientsClics||[]).concat(_patchClic.clientsClics).slice(0,50); }
+          var promesses = [];
+          if(iP!==-1) promesses.push(firebase.database().ref("casa/pros/"+iP).update(_patchClic));
+          if(iA!==-1) promesses.push(firebase.database().ref("casa/agents/"+iA).update(_patchClic));
+          return Promise.all(promesses);
+        }).catch(function(err){ console.log("Clic non confirme Firebase:", err&&err.message); });
+      }
+    }catch(e){}
     return true;
   }catch(e){ return true; }
 }
@@ -669,7 +687,7 @@ function syncAvis(){
   agents.forEach(function(ag){
     let pr = pros.find(x=>x.n.toLowerCase()===ag.nom.toLowerCase());
     if(!pr){
-      pros.unshift({n:ag.nom, m:ag.metier, q:ag.quartier||"Maarif", note:(ag.note!=null?ag.note:null), qualite:(ag.qualite!=null?ag.qualite:null), ponctualite:(ag.ponctualite!=null?ag.ponctualite:null), nbAvis:ag.nbAvis||0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:ag.statut, code:ag.code||"", date:ag.date||"", avisVerifie:ag.avisVerifie||false, avisDecision:ag.avisDecision||"", corrigeLe:ag.corrigeLe||0, avisVerrouille:ag.avisVerrouille||false});
+      pros.unshift({n:ag.nom, m:ag.metier, q:ag.quartier||"Maarif", note:(ag.note!=null?ag.note:null), qualite:(ag.qualite!=null?ag.qualite:null), ponctualite:(ag.ponctualite!=null?ag.ponctualite:null), nbAvis:ag.nbAvis||0, prix:ag.prix||200, wa:ag.wa, tel:ag.tel, statut:ag.statut, code:ag.code||"", date:ag.date||"", avisVerifie:ag.avisVerifie||false, avisDecision:ag.avisDecision||"", corrigeLe:ag.corrigeLe||0, avisVerrouille:ag.avisVerrouille||false, clics:ag.clics||0, clientsClics:ag.clientsClics||[], dernierClient:ag.dernierClient||"", dernierClic:ag.dernierClic||"", clicLe:ag.clicLe||0});
     } else {
       if(pr.statut!==ag.statut){ pr.statut=ag.statut; }
       if(ag.wa) pr.wa=ag.wa; if(ag.tel) pr.tel=ag.tel; if(ag.quartier) pr.q=ag.quartier; if(ag.prix) pr.prix=ag.prix;
@@ -683,10 +701,10 @@ function syncAvis(){
   pros.forEach(function(pr){
     let ag = agents.find(a=>a.nom.toLowerCase()===pr.n.toLowerCase());
     if(!ag){
-      agents.unshift({nom:pr.n, metier:pr.m, code:pr.code||"", statut:pr.statut, date:pr.date||"", wa:pr.wa, tel:pr.tel, quartier:pr.q, prix:pr.prix, qualite:pr.qualite, ponctualite:pr.ponctualite, nbAvis:pr.nbAvis, note:pr.note, avisVerifie:pr.avisVerifie, avisDecision:pr.avisDecision, corrigeLe:pr.corrigeLe||0, avisVerrouille:pr.avisVerrouille||false});
+      agents.unshift({nom:pr.n, metier:pr.m, code:pr.code||"", statut:pr.statut, date:pr.date||"", wa:pr.wa, tel:pr.tel, quartier:pr.q, prix:pr.prix, qualite:pr.qualite, ponctualite:pr.ponctualite, nbAvis:pr.nbAvis, note:pr.note, avisVerifie:pr.avisVerifie, avisDecision:pr.avisDecision, corrigeLe:pr.corrigeLe||0, avisVerrouille:pr.avisVerrouille||false, clics:pr.clics||0, clientsClics:pr.clientsClics||[], dernierClient:pr.dernierClient||"", dernierClic:pr.dernierClic||"", clicLe:pr.clicLe||0});
     } else {
       // V13 : pros = maître, on copie TOUJOURS pros -> agents, même si agents a un corrigeLe plus grand.
-      ag.qualite = pr.qualite; ag.ponctualite = pr.ponctualite; ag.nbAvis = pr.nbAvis; ag.note = pr.note; ag.avisVerifie = pr.avisVerifie; ag.avisDecision = pr.avisDecision; ag.corrigeLe = pr.corrigeLe||ag.corrigeLe||0; if(pr.avisVerrouille) ag.avisVerrouille = true;
+      ag.qualite = pr.qualite; ag.ponctualite = pr.ponctualite; ag.nbAvis = pr.nbAvis; ag.note = pr.note; if(pr.clics!=null) ag.clics = pr.clics; if(pr.clientsClics) ag.clientsClics = pr.clientsClics; if(pr.dernierClient) ag.dernierClient = pr.dernierClient; if(pr.dernierClic) ag.dernierClic = pr.dernierClic; if(pr.clicLe) ag.clicLe = pr.clicLe; ag.avisVerifie = pr.avisVerifie; ag.avisDecision = pr.avisDecision; ag.corrigeLe = pr.corrigeLe||ag.corrigeLe||0; if(pr.avisVerrouille) ag.avisVerrouille = true;
     }
   });
   /* synchro 30 Nov : plus de localStorage pour pros/agents */
@@ -1226,7 +1244,7 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
           ex.qualite=lx.qualite; ex.ponctualite=lx.ponctualite; ex.nbAvis=lx.nbAvis; ex.note=lx.note;
           ex.avisVerifie=lx.avisVerifie; ex.avisDecision=lx.avisDecision; ex.corrigeLe=lx.corrigeLe; if(lx.avisVerrouille) ex.avisVerrouille=true;
         }
-        if((lx.statutLe||0) > (ex.statutLe||0)){ ex.statut=lx.statut; ex.date=lx.date; ex.statutLe=lx.statutLe; }
+        if((lx.statutLe||0) > (ex.statutLe||0)){ ex.statut=lx.statut; ex.date=lx.date; ex.statutLe=lx.statutLe; } if((lx.clicLe||0) > (ex.clicLe||0)){ ex.clics=lx.clics; ex.clientsClics=lx.clientsClics; ex.dernierClient=lx.dernierClient; ex.dernierClic=lx.dernierClic; ex.clicLe=lx.clicLe; } else if((ex.clicLe||0) > (lx.clicLe||0)){ /* Firebase a le clic le plus recent, on le garde */ } else if((lx.clics||0) > (ex.clics||0)){ ex.clics=lx.clics; ex.clientsClics=lx.clientsClics; ex.dernierClient=lx.dernierClient; ex.dernierClic=lx.dernierClic; ex.clicLe=lx.clicLe; }
         if(tsPro(lx) >= tsPro(ex)){ // infos de contact / prix : la version la plus récente gagne
           if(lx.wa) ex.wa=lx.wa; if(lx.tel) ex.tel=lx.tel; if(lx.q) ex.q=lx.q; if(lx.quartier) ex.quartier=lx.quartier;
           if(lx.prix!=null) ex.prix=lx.prix; if(lx.m) ex.m=lx.m; if(lx.metier) ex.metier=lx.metier; if(lx.code) ex.code=lx.code;
