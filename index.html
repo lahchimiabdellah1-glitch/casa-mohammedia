@@ -209,31 +209,12 @@ function enregistrerClicWhatsApp(pi){
         }).catch(function(e){});
       }
     }catch(e){}
-    /* Demander le numero APRES que WhatsApp soit ouvert (dans l'onglet d'origine) */
-    setTimeout(function(){
-      try{
-        var numClient = prompt("Votre numero pour WhatsApp (optionnel, laissez vide si vous voulez) :");
-        if(!numClient || !numClient.trim()) return;
-        numClient = numClient.trim();
-        pp.dernierClient = numClient;
-        if(pp.clientsClics && pp.clientsClics[0]) pp.clientsClics[0].numero = numClient;
-        if(aa){ aa.dernierClient = numClient; if(aa.clientsClics && aa.clientsClics[0]) aa.clientsClics[0].numero = numClient; }
-        if(window.firebase && firebase.database){
-          var _nomW2 = pp.n, _patchW2 = {clientsClics: pp.clientsClics, dernierClient: numClient, clicLe: pp.clicLe};
-          firebase.database().ref("casa").once("value").then(function(snap2){
-            var v2 = snap2.val() || {};
-            var norm2 = function(liste){ if(Array.isArray(liste)) return liste; if(liste && typeof liste==="object") return Object.keys(liste).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return liste[k];}); return []; };
-            var fbPros2 = norm2(v2.pros), fbAgents2 = norm2(v2.agents);
-            var iP2 = fbPros2.findIndex(function(x){ return x && x.n && x.n.toLowerCase()===String(_nomW2).toLowerCase(); });
-            var iA2 = fbAgents2.findIndex(function(a){ return a && a.nom && a.nom.toLowerCase()===String(_nomW2).toLowerCase(); });
-            var prom2 = [];
-            if(iP2!==-1) prom2.push(firebase.database().ref("casa/pros/"+iP2).update(_patchW2));
-            if(iA2!==-1) prom2.push(firebase.database().ref("casa/agents/"+iA2).update(_patchW2));
-            return Promise.all(prom2);
-          }).catch(function(e){});
-        }
-      }catch(e){}
-    }, 800);
+    /* FENETRE DANS LA PAGE : elle s'affiche tout de suite et RESTE visible quand on revient sur l'onglet.
+       Avant : prompt() apres 800ms = bloque / invisible car WhatsApp a ouvert un nouvel onglet. */
+    demanderNumeroV32("Votre numero pour WhatsApp (optionnel, laissez vide si vous voulez) :", function(numClient){
+      if(!numClient || !numClient.trim()) return;
+      majNumeroClicV32(pi, numClient.trim());
+    });
     return true;
   }catch(e){ return true; }
 }
@@ -241,8 +222,11 @@ function enregistrerClicParIndex(pi, typeClic){
   try{
     var pp = pros[pi];
     if(!pp) return true;
-    var numClient = prompt("Votre numero (optionnel, laissez vide si vous voulez) :");
-    if(!numClient || !numClient.trim()){ numClient = "Non donne"; } else { numClient = numClient.trim(); }
+    var numClient = "Non donne";
+    /* Fenetre dans la page APRES l'enregistrement : elle reste visible, ne bloque pas l'appel */
+    demanderNumeroV32("Votre numero (optionnel, laissez vide si vous voulez) :", function(_num){
+      if(_num && _num.trim()){ majNumeroClicV32(pi, _num.trim()); }
+    });
     var now = new Date().toLocaleString('fr-MA');
     var entree = { numero: numClient, type: typeClic, date: now };
     pp.clics = (pp.clics||0)+1;
@@ -1867,6 +1851,45 @@ function viderBaseVolontairement(){
   try{ savePros(); saveAgents(); }catch(e){}
   window.__effacementConfirme = false;
   try{ render(); renderAgents(); }catch(e){}
+}
+</script>
+
+<!-- FENETRE NUMERO V32 FIX : remplace prompt() bloque par Chrome quand WhatsApp ouvre un nouvel onglet -->
+<style>#fenetreNumeroV32{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;align-items:center;justify-content:center}#fenetreNumeroV32 .boite{background:#fff;width:92%;max-width:420px;border-radius:14px;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,.3)}#fenetreNumeroV32 input{width:100%;padding:12px;border:1px solid #ccc;border-radius:10px;font-size:16px;box-sizing:border-box}#fenetreNumeroV32 button{padding:11px 22px;border:0;border-radius:20px;font-size:16px;cursor:pointer}</style>
+<div id="fenetreNumeroV32"><div class="boite"><div style="font-size:18px;font-weight:700;margin-bottom:6px">Casa-Mohammedia Services</div><div id="fenetreNumeroV32Txt" style="margin-bottom:12px">Votre numero (optionnel, laissez vide si vous voulez) :</div><input id="fenetreNumeroV32Input" type="tel" inputmode="tel" autocomplete="off" placeholder="Ex : 0662306426"><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><button id="fenetreNumeroV32Annuler" style="background:#dbeafe">Annuler</button><button id="fenetreNumeroV32OK" style="background:#2563eb;color:#fff">OK</button></div></div></div>
+<script>
+/* Demande le numero dans une fenetre DANS LA PAGE : jamais bloquee, reste visible au retour sur l'onglet */
+var _cbNumeroV32=null;
+function demanderNumeroV32(texte, cb){
+  try{
+    var f=document.getElementById('fenetreNumeroV32'); if(!f){ cb(''); return; }
+    document.getElementById('fenetreNumeroV32Txt').textContent=texte;
+    var inp=document.getElementById('fenetreNumeroV32Input'); inp.value='';
+    _cbNumeroV32=cb; f.style.display='flex';
+    setTimeout(function(){ try{inp.focus();}catch(e){} },50);
+    document.getElementById('fenetreNumeroV32OK').onclick=function(){ var v=inp.value||''; f.style.display='none'; var c=_cbNumeroV32; _cbNumeroV32=null; if(c) c(v); };
+    document.getElementById('fenetreNumeroV32Annuler').onclick=function(){ f.style.display='none'; var c=_cbNumeroV32; _cbNumeroV32=null; if(c) c(''); };
+  }catch(e){ cb(''); }
+}
+function majNumeroClicV32(pi, numClient){
+  try{
+    var pp=pros[pi]; if(!pp||!numClient) return;
+    pp.dernierClient=numClient;
+    if(pp.clientsClics&&pp.clientsClics[0]) pp.clientsClics[0].numero=numClient;
+    var aa=agents.find(function(x){ return x.nom&&pp.n&&x.nom.toLowerCase()===pp.n.toLowerCase(); });
+    if(aa){ aa.dernierClient=numClient; if(aa.clientsClics&&aa.clientsClics[0]) aa.clientsClics[0].numero=numClient; }
+    if(window.firebase&&firebase.database){
+      var _nom=pp.n, _patch={clientsClics:pp.clientsClics, dernierClient:numClient, clicLe:pp.clicLe};
+      firebase.database().ref("casa").once("value").then(function(snap){
+        var v=snap.val()||{};
+        var norm=function(l){ if(Array.isArray(l)) return l; if(l&&typeof l==="object") return Object.keys(l).sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return l[k];}); return []; };
+        var fbPros=norm(v.pros), fbAgents=norm(v.agents);
+        var iP=fbPros.findIndex(function(x){ return x&&x.n&&x.n.toLowerCase()===String(_nom).toLowerCase(); });
+        var iA=fbAgents.findIndex(function(a){ return a&&a.nom&&a.nom.toLowerCase()===String(_nom).toLowerCase(); });
+        var pr=[]; if(iP!==-1) pr.push(firebase.database().ref("casa/pros/"+iP).update(_patch)); if(iA!==-1) pr.push(firebase.database().ref("casa/agents/"+iA).update(_patch)); return Promise.all(pr);
+      }).catch(function(e){});
+    }
+  }catch(e){}
 }
 </script>
 </body></html>
