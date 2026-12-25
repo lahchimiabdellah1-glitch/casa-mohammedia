@@ -1220,6 +1220,16 @@ verrouillerTout(); setMode(mode); render(); renderActs(); show('plate'); ['aCode
   function setStatus(txt){ var el=document.getElementById("statutPartage"); if(!el){ el=document.createElement("div"); el.id="statutPartage"; el.style.cssText="text-align:center;font-size:13px;padding:6px;background:#f0fdf4;border-bottom:1px solid #bbf7d0"; document.body.prepend(el);} el.textContent=txt; }
   try{
     firebase.initializeApp(firebaseConfig);
+    // SECURITE FIREBASE : connexion anonyme automatique (clients/pros) sans mot de passe.
+    // Si la Direction est deja connectee par email, on ne la remplace pas.
+    window.__authCasaPret = new Promise(function(resolve){
+      try{
+        firebase.auth().onAuthStateChanged(function(user){
+          if(user){ resolve(user); }
+          else{ firebase.auth().signInAnonymously().then(function(r){ resolve(r.user); }).catch(function(e){ console.log("Auth anonyme refusee:", e&&e.message); resolve(null); }); }
+        });
+      }catch(e){ resolve(null); }
+    });
     var db=firebase.database(); var refPros=db.ref("casa/pros"); var refAgents=db.ref("casa/agents");
     var envoiEnCours=false; // true quand C'EST NOUS qui envoyons -> on ignore l'écho de Firebase
     setStatus("⏳ Chargement de la liste partagée...");
